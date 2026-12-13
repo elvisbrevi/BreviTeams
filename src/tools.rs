@@ -210,11 +210,17 @@ attention), icon, emoji, band_height (0 or 24-160), stripe_width (2-16), text_si
 /// shortcut: lists the usual permissions; a broader one not listed (Directory.*, Group.*)
 /// hides the tool, so add it here if an app relies on it.
 fn needs(tool: &str) -> &'static [&'static str] {
-    const READ: &[&str] = &["Chat.Read", "Chat.ReadWrite", "ChannelMessage.Read.All"];
+    const READ: &[&str] = &[
+        "ChatMessage.Read",
+        "Chat.Read",
+        "Chat.ReadWrite",
+        "ChannelMessage.Read.All",
+    ];
     const SEND: &[&str] = &["ChatMessage.Send", "Chat.ReadWrite", "ChannelMessage.Send"];
     match tool {
         "list_chats" => &["Chat.Read", "Chat.ReadWrite"],
-        "read_messages" | "search_messages" | "download_attachment" => READ,
+        "read_messages" | "download_attachment" => READ,
+        "search_messages" => &READ[1..],
         "list_teams" => &["Team.ReadBasic.All"],
         "find_people" => &["User.ReadBasic.All", "User.Read.All"],
         "send_message" | "react" => SEND,
@@ -226,16 +232,14 @@ fn needs(tool: &str) -> &'static [&'static str] {
 /// Whether `granted` (space-separated, maybe as `https://graph.microsoft.com/Chat.Read`)
 /// allows `tool`.
 pub fn allowed(tool: &str, granted: &str) -> bool {
-    let granted: Vec<String> = granted
-        .split_whitespace()
-        .map(|s| s.rsplit('/').next().unwrap_or(s).to_ascii_lowercase())
-        .collect();
     let needs = needs(tool);
-    granted.is_empty()
+    let mut granted = granted
+        .split_whitespace()
+        .map(|g| g.rsplit('/').next().unwrap_or(g))
+        .peekable();
+    granted.peek().is_none()
         || needs.is_empty()
-        || needs
-            .iter()
-            .any(|n| granted.contains(&n.to_ascii_lowercase()))
+        || granted.any(|g| needs.iter().any(|n| n.eq_ignore_ascii_case(g)))
 }
 
 /// Runs tool `name`.
@@ -252,8 +256,9 @@ pub fn call(graph: &Graph, name: &str, args: &Value, cx: Context) -> Result<Outp
     if !allowed(name, &granted) {
         return Err(Error::Invalid(format!(
             "{name} needs one of these Microsoft Graph permissions, which your Entra app doesn't \
-             have: {}. Add one to the app registration (with its consent) and run \
-             `breviteams login` again",
+             have: {}. Whoever manages the app adds one to its registration and grants its \
+             consent; BreviTeams picks it up when its token renews (or at the next \
+             `breviteams login`)",
             needs(name).join(", ")
         )));
     }
@@ -265,9 +270,14 @@ pub fn call(graph: &Graph, name: &str, args: &Value, cx: Context) -> Result<Outp
         } => Error::Graph {
             status: 403,
             path,
-            message: format!(
-                "{message} (your Entra app may lack the permission for this; it has: {granted})"
-            ),
+            message: if granted.is_empty() {
+                message
+            } else {
+                format!(
+                    "{message} (either you can't do this there, or your Entra app lacks the \
+                     permission: it has {granted})"
+                )
+            },
         },
         e => e,
     })
@@ -1025,12 +1035,17 @@ fn compose(
             "the message is empty: give markdown, html, card, images or files".into(),
         ));
     }
-    let members = members(graph, place)?;
+    // Only mentions and file sharing need the members (and Chat.Read): sending works without.
+    let marker = regex::Regex::new(r"@\[([^\]\n]{1,100})\]").expect("fixed regex");
+    let members = if markdown.is_some_and(|md| marker.is_match(md)) || !files.is_empty() {
+        members(graph, place)?
+    } else {
+        Vec::new()
+    };
     let mut mentioned: Vec<(String, String)> = Vec::new();
     let mut body = String::new();
     let mut attachments: Vec<Value> = Vec::new();
     if let Some(md) = markdown {
-        let marker = regex::Regex::new(r"@\[([^\]\n]{1,100})\]").expect("fixed regex");
         let mut failure = None;
         let text = md.replace(['\u{e000}', '\u{e001}'], "");
         let text = marker.replace_all(&text, |c: &regex::Captures| {
