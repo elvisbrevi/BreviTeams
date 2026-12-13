@@ -220,7 +220,8 @@ fn needs(tool: &str) -> &'static [&'static str] {
     match tool {
         "list_chats" => &["Chat.Read", "Chat.ReadWrite"],
         "read_messages" | "download_attachment" => READ,
-        "search_messages" => &READ[1..],
+        // Microsoft Search reads every conversation at once: it wants this one (with a chat read).
+        "search_messages" => &["ChannelMessage.Read.All"],
         "list_teams" => &["Team.ReadBasic.All"],
         "find_people" => &["User.ReadBasic.All", "User.Read.All"],
         "send_message" | "react" => SEND,
@@ -1442,7 +1443,6 @@ mod tests {
                 "whoami",
                 "list_chats",
                 "read_messages",
-                "search_messages",
                 "download_attachment",
                 "send_message",
                 "react",

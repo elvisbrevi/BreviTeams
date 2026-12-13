@@ -106,7 +106,8 @@ and agents see the new tools when they reconnect:
 | Feature | Needs (any of) |
 |---|---|
 | `list_chats` | `Chat.Read`, `Chat.ReadWrite` |
-| `read_messages`, `search_messages`, `download_attachment` | `Chat.Read`, `Chat.ReadWrite`, `ChannelMessage.Read.All` (channels) |
+| `read_messages`, `download_attachment` | `Chat.Read`, `Chat.ReadWrite`, `ChannelMessage.Read.All` (channels) |
+| `search_messages` | `ChannelMessage.Read.All` (Microsoft Search requires it, with `Chat.Read`) |
 | `send_message`, `react` | `ChatMessage.Send`, `Chat.ReadWrite`, `ChannelMessage.Send` (channels) |
 | `edit_message`, `delete_message` | `Chat.ReadWrite`, `ChannelMessage.ReadWrite` (channels) |
 | `list_teams` | `Team.ReadBasic.All` |
@@ -116,7 +117,7 @@ and agents see the new tools when they reconnect:
 
 The whole list of step 2 doesn't need an administrator unless your organization requires one for
 every app; the two channel permissions always do. With only `User.Read Chat.Read
-ChatMessage.Send` you can still read, search and send (Markdown, cards, images, mentions of chat
+ChatMessage.Send` you can still read and send (Markdown, cards, images, mentions of chat
 members, quotes) and react in your chats.
 
 `breviteams status` shows the app and the account; `breviteams login --client-id … --tenant …`
