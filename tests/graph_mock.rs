@@ -283,6 +283,49 @@ async fn send_read_edit_against_mock_graph() {
             panic!("a remote path was read");
         };
         assert!(err.to_string().contains("data"), "{err}");
+
+        // The renewal asked for the app registration's permissions, and their answer
+        // (Chat.ReadWrite) is what the session now has.
+        let log = log2.lock().unwrap().clone();
+        let renew = log.iter().find(|(_, p, _)| p.contains("/token")).unwrap();
+        let form = renew.2.as_str().unwrap_or_default();
+        assert!(
+            form.contains("scope=https%3A%2F%2Fgraph.microsoft.com%2F.default+offline_access"),
+            "{form}"
+        );
+        assert_eq!(
+            v2.lock().unwrap().microsoft().unwrap().unwrap().scopes,
+            "Chat.ReadWrite"
+        );
+
+        // With Kuroko's permissions: no editing, and a plain send doesn't read the members.
+        let mut limited = v2.lock().unwrap().microsoft().unwrap().unwrap();
+        limited.scopes = "User.Read Chat.Read ChatMessage.Send".into();
+        v2.lock().unwrap().set_microsoft(Some(limited)).unwrap();
+        let graph = Graph::new(v2.clone());
+        let Err(err) = tools::call(
+            &graph,
+            "edit_message",
+            &json!({"chat": chat, "message": "m-new", "markdown": "x"}),
+            write,
+        ) else {
+            panic!("edited without Chat.ReadWrite");
+        };
+        assert!(err.to_string().contains("Chat.ReadWrite"), "{err}");
+        let before = log2.lock().unwrap().len();
+        tools::call(
+            &graph,
+            "send_message",
+            &json!({"chat": chat, "markdown": "solo texto"}),
+            write,
+        )
+        .unwrap();
+        let log = log2.lock().unwrap().clone();
+        assert!(
+            log[before..]
+                .iter()
+                .all(|(_, p, _)| !p.contains("/members"))
+        );
     })
     .await
     .unwrap();

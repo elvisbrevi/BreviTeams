@@ -16,12 +16,10 @@ use crate::error::{Error, Result};
 use crate::model::{EntraApp, MsSession};
 use crate::vault::Vault;
 
-/// Delegated permissions any user can consent to.
-pub const SCOPES: &str = "offline_access User.Read User.ReadBasic.All Chat.ReadWrite \
-ChannelMessage.Send Team.ReadBasic.All Channel.ReadBasic.All Files.ReadWrite.All";
-/// Reading channel messages and editing or deleting your own there: a tenant admin must
-/// consent to these (`breviteams login --channels`).
-pub const CHANNEL_SCOPES: &str = "ChannelMessage.Read.All ChannelMessage.ReadWrite";
+/// The delegated permissions the owner's app registration has, nothing more: whoever controls
+/// the app (and its consent) decides what BreviTeams can do, and signing in never asks for
+/// more than was approved.
+pub const SCOPES: &str = "https://graph.microsoft.com/.default offline_access";
 /// Loopback port the browser comes back to after signing in.
 pub const LOGIN_PORT: u16 = 7880;
 const LOGIN: &str = "https://login.microsoftonline.com";
@@ -57,15 +55,9 @@ pub struct Login {
 }
 
 impl Login {
-    /// A sign-in with the owner's Entra app, with the channel permissions that need an
-    /// admin's consent if `channels`.
-    pub fn start(app: &EntraApp, channels: bool) -> Self {
-        let scopes = if channels {
-            format!("{SCOPES} {CHANNEL_SCOPES}")
-        } else {
-            SCOPES.to_string()
-        };
-        Self::new(&app.client_id, &app.tenant, &scopes, LOGIN_PORT)
+    /// A sign-in with the owner's Entra app.
+    pub fn start(app: &EntraApp) -> Self {
+        Self::new(&app.client_id, &app.tenant, SCOPES, LOGIN_PORT)
     }
 
     pub fn new(client_id: &str, tenant: &str, scopes: &str, port: u16) -> Self {
@@ -249,7 +241,7 @@ impl Graph {
                 ("grant_type", "refresh_token"),
                 ("client_id", &session.client_id),
                 ("refresh_token", &session.refresh_token),
-                ("scope", &session.scopes),
+                ("scope", SCOPES),
             ],
         )
         .map_err(|e| {
@@ -258,7 +250,7 @@ impl Graph {
             ))
         })?;
         self.lock_vault()
-            .rotate_refresh_token(&session, &tokens.refresh)?;
+            .rotate_refresh_token(&session, &tokens.refresh, &tokens.scopes)?;
         // Renewed five minutes early, so a long call never runs out mid-way.
         let until = Instant::now() + Duration::from_secs(tokens.expires_in.saturating_sub(300));
         *cached = Some((session.user_id, tokens.access.clone(), until));

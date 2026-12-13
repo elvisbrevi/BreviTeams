@@ -91,7 +91,9 @@ fn content_props() -> Value {
 }
 
 /// The tools this token may use.
-pub fn definitions(can_write: bool) -> Vec<Value> {
+/// The tools a token may use (`can_write`) and the signed-in app's permissions allow (`granted`,
+/// Microsoft's `scope` answer; empty when unknown, which allows them all).
+pub fn definitions(can_write: bool, granted: &str) -> Vec<Value> {
     let ro = json!({"readOnlyHint": true});
     let mut t = vec![
         json!({"name": "whoami", "title": "Who am I",
@@ -198,7 +200,46 @@ attention), icon, emoji, band_height (0 or 24-160), stripe_width (2-16), text_si
             "description": "Shows the default style of Markdown messages.",
             "inputSchema": {"type": "object", "properties": {}}, "annotations": ro}));
     }
+    t.retain(|t| allowed(t["name"].as_str().unwrap_or_default(), granted));
     t
+}
+
+/// The delegated permissions a tool needs, any of them; none for the ones that only use the
+/// vault or the user's own profile. Sub-features with more needs (files, channels, starting
+/// chats) fail at call time with Microsoft's refusal and the granted permissions.
+/// shortcut: lists the usual permissions; a broader one not listed (Directory.*, Group.*)
+/// hides the tool, so add it here if an app relies on it.
+fn needs(tool: &str) -> &'static [&'static str] {
+    const READ: &[&str] = &[
+        "ChatMessage.Read",
+        "Chat.Read",
+        "Chat.ReadWrite",
+        "ChannelMessage.Read.All",
+    ];
+    const SEND: &[&str] = &["ChatMessage.Send", "Chat.ReadWrite", "ChannelMessage.Send"];
+    match tool {
+        "list_chats" => &["Chat.Read", "Chat.ReadWrite"],
+        "read_messages" | "download_attachment" => READ,
+        "search_messages" => &READ[1..],
+        "list_teams" => &["Team.ReadBasic.All"],
+        "find_people" => &["User.ReadBasic.All", "User.Read.All"],
+        "send_message" | "react" => SEND,
+        "edit_message" | "delete_message" => &["Chat.ReadWrite", "ChannelMessage.ReadWrite"],
+        _ => &[],
+    }
+}
+
+/// Whether `granted` (space-separated, maybe as `https://graph.microsoft.com/Chat.Read`)
+/// allows `tool`.
+pub fn allowed(tool: &str, granted: &str) -> bool {
+    let needs = needs(tool);
+    let mut granted = granted
+        .split_whitespace()
+        .map(|g| g.rsplit('/').next().unwrap_or(g))
+        .peekable();
+    granted.peek().is_none()
+        || needs.is_empty()
+        || granted.any(|g| needs.iter().any(|n| n.eq_ignore_ascii_case(g)))
 }
 
 /// Runs tool `name`.
@@ -211,6 +252,38 @@ pub fn call(graph: &Graph, name: &str, args: &Value, cx: Context) -> Result<Outp
     if writes && !cx.can_write {
         return Err(Error::Invalid("this token is read-only".into()));
     }
+    let granted = graph.session().map(|s| s.scopes).unwrap_or_default();
+    if !allowed(name, &granted) {
+        return Err(Error::Invalid(format!(
+            "{name} needs one of these Microsoft Graph permissions, which your Entra app doesn't \
+             have: {}. Whoever manages the app adds one to its registration and grants its \
+             consent; BreviTeams picks it up when its token renews (or at the next \
+             `breviteams login`)",
+            needs(name).join(", ")
+        )));
+    }
+    run(graph, name, args, cx).map_err(|e| match e {
+        Error::Graph {
+            status: 403,
+            path,
+            message,
+        } => Error::Graph {
+            status: 403,
+            path,
+            message: if granted.is_empty() {
+                message
+            } else {
+                format!(
+                    "{message} (either you can't do this there, or your Entra app lacks the \
+                     permission: it has {granted})"
+                )
+            },
+        },
+        e => e,
+    })
+}
+
+fn run(graph: &Graph, name: &str, args: &Value, cx: Context) -> Result<Output> {
     Ok(match name {
         "whoami" => whoami(graph)?.into(),
         "list_chats" => list_chats(graph, args)?.into(),
@@ -325,8 +398,7 @@ fn whoami(graph: &Graph) -> Result<Value> {
     )?;
     Ok(
         json!({"name": me["displayName"], "email": me["mail"], "upn": me["userPrincipalName"],
-        "job_title": me["jobTitle"], "id": me["id"], "tenant": s.tenant, "permissions": s.scopes,
-        "channel_reading": s.scopes.contains("ChannelMessage.Read.All")}),
+        "job_title": me["jobTitle"], "id": me["id"], "tenant": s.tenant, "permissions": s.scopes}),
     )
 }
 
@@ -544,7 +616,7 @@ fn read_messages(graph: &Graph, args: &Value) -> Result<Value> {
             ));
         }
     }
-    let mut messages = graph::collect(graph, &path, max).map_err(channel_hint)?;
+    let mut messages = graph::collect(graph, &path, max)?;
     if let Some(since) = text(args, "since") {
         messages.retain(|m| m["lastModifiedDateTime"].as_str().unwrap_or_default() > since);
     }
@@ -559,25 +631,6 @@ fn read_messages(graph: &Graph, args: &Value) -> Result<Value> {
     let names = chat_names(graph, &place);
     let out: Vec<Value> = messages.iter().map(|m| summarize(m, &names)).collect();
     Ok(json!({"count": out.len(), "messages": out}))
-}
-
-/// Explains the refusals that come from a permission only an admin can grant.
-fn channel_hint(e: Error) -> Error {
-    match e {
-        Error::Graph {
-            status: 403,
-            path,
-            message,
-        } if path.starts_with("teams/") => Error::Graph {
-            status: 403,
-            path,
-            message: format!(
-                "{message} (reading channels, and editing or deleting there, needs permissions a \
-                 tenant admin must approve: sign in with `breviteams login --channels`)"
-            ),
-        },
-        e => e,
-    }
 }
 
 fn search(graph: &Graph, args: &Value) -> Result<Value> {
@@ -663,7 +716,7 @@ fn download(graph: &Graph, args: &Value) -> Result<Output> {
     let place = Place::from(args)?;
     let path = place.message(need(args, "message")?, text(args, "reply"))?;
     let wanted = need(args, "attachment")?;
-    let m = graph.call("GET", &path, None).map_err(channel_hint)?;
+    let m = graph.call("GET", &path, None)?;
     let attachment = m["attachments"]
         .as_array()
         .into_iter()
@@ -982,12 +1035,17 @@ fn compose(
             "the message is empty: give markdown, html, card, images or files".into(),
         ));
     }
-    let members = members(graph, place)?;
+    // Only mentions and file sharing need the members (and Chat.Read): sending works without.
+    let marker = regex::Regex::new(r"@\[([^\]\n]{1,100})\]").expect("fixed regex");
+    let members = if markdown.is_some_and(|md| marker.is_match(md)) || !files.is_empty() {
+        members(graph, place)?
+    } else {
+        Vec::new()
+    };
     let mut mentioned: Vec<(String, String)> = Vec::new();
     let mut body = String::new();
     let mut attachments: Vec<Value> = Vec::new();
     if let Some(md) = markdown {
-        let marker = regex::Regex::new(r"@\[([^\]\n]{1,100})\]").expect("fixed regex");
         let mut failure = None;
         let text = md.replace(['\u{e000}', '\u{e001}'], "");
         let text = marker.replace_all(&text, |c: &regex::Captures| {
@@ -1207,9 +1265,7 @@ fn edit(graph: &Graph, args: &Value, cx: Context) -> Result<Value> {
     let place = Place::from(args)?;
     let path = place.message(need(args, "message")?, text(args, "reply"))?;
     let msg = compose(graph, &place, args, cx, false)?;
-    graph
-        .call("PATCH", &path, Some(msg))
-        .map_err(channel_hint)?;
+    graph.call("PATCH", &path, Some(msg))?;
     Ok(json!({"ok": true}))
 }
 
@@ -1221,9 +1277,7 @@ fn delete(graph: &Graph, args: &Value) -> Result<Value> {
     } else {
         "softDelete"
     };
-    graph
-        .call("POST", &format!("{path}/{action}"), None)
-        .map_err(channel_hint)?;
+    graph.call("POST", &format!("{path}/{action}"), None)?;
     Ok(json!({"ok": true}))
 }
 
@@ -1374,9 +1428,33 @@ mod tests {
 
     #[test]
     fn write_tools_need_a_write_token() {
-        assert_eq!(definitions(false).len(), 8);
-        assert_eq!(definitions(true).len(), 12);
-        for t in definitions(true) {
+        assert_eq!(definitions(false, "").len(), 8);
+        assert_eq!(definitions(true, "").len(), 12);
+        // Kuroko's permissions: reading and sending in chats, no teams, people or editing.
+        let kuroko = "User.Read Chat.Read ChatMessage.Send profile openid email";
+        let names: Vec<String> = definitions(true, kuroko)
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "whoami",
+                "list_chats",
+                "read_messages",
+                "search_messages",
+                "download_attachment",
+                "send_message",
+                "react",
+                "message_style"
+            ]
+        );
+        assert!(allowed(
+            "edit_message",
+            "https://graph.microsoft.com/Chat.ReadWrite"
+        ));
+        assert!(!allowed("find_people", kuroko));
+        for t in definitions(true, "") {
             assert!(t["inputSchema"]["type"] == "object", "{}", t["name"]);
         }
     }

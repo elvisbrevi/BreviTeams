@@ -82,23 +82,35 @@ vault. `breviteams setup` (or `breviteams login`) asks for it the first time:
 2. *API permissions → Add a permission → Microsoft Graph → Delegated permissions*:
    `User.Read User.ReadBasic.All Chat.ReadWrite ChannelMessage.Send Team.ReadBasic.All
    Channel.ReadBasic.All Files.ReadWrite.All offline_access`. To read and edit channels, also
-   `ChannelMessage.Read.All ChannelMessage.ReadWrite`, then an administrator clicks *Grant admin
-   consent*.
+   `ChannelMessage.Read.All ChannelMessage.ReadWrite`, but only if an administrator will click
+   *Grant admin consent*: until then, nobody can sign in with the app.
 3. Copy the *Application (client) ID* and the *Directory (tenant) ID* from its Overview.
 
 ```bash
 breviteams login --client-id <application-id> --tenant <tenant-id>   # or let it ask you
 ```
 
-The permissions are delegated: BreviTeams sees and does only what you can in Teams, as you.
-The ones above don't need an administrator (unless your organization requires one for every
-app) and cover every chat feature, plus listing channels and posting, replying and reacting in
-them. **Reading, editing and deleting channel messages** need the two channel permissions of
-step 2, with an administrator's consent; then sign in asking for them:
+BreviTeams asks Microsoft for **the permissions your app registration has, nothing more**
+(`.default`), so it never asks you to approve more than the app already has. They're delegated:
+it sees and does only what you can in Teams, as you. Agents only see the tools those permissions
+allow; when an administrator grants more, the next token renewal (within the hour) picks them up
+and agents see the new tools when they reconnect:
 
-```bash
-breviteams login --channels
-```
+| Feature | Needs (any of) |
+|---|---|
+| `list_chats` | `Chat.Read`, `Chat.ReadWrite` |
+| `read_messages`, `search_messages`, `download_attachment` | `Chat.Read`, `Chat.ReadWrite`, `ChannelMessage.Read.All` (channels) |
+| `send_message`, `react` | `ChatMessage.Send`, `Chat.ReadWrite`, `ChannelMessage.Send` (channels) |
+| `edit_message`, `delete_message` | `Chat.ReadWrite`, `ChannelMessage.ReadWrite` (channels) |
+| `list_teams` | `Team.ReadBasic.All` |
+| `find_people`, mentions by email | `User.ReadBasic.All` |
+| Sending to people by email (`to`) | `Chat.ReadWrite` (or `Chat.Create`) |
+| Attachments (`files`), downloading shared files | `Files.ReadWrite.All` |
+
+The whole list of step 2 doesn't need an administrator unless your organization requires one for
+every app; the two channel permissions always do. With only `User.Read Chat.Read
+ChatMessage.Send` you can still read, search and send (Markdown, cards, images, mentions of chat
+members, quotes) and react in your chats.
 
 `breviteams status` shows the app and the account; `breviteams login --client-id … --tenant …`
 (or `setup` with the same flags) switches to another app. Sign out with `breviteams logout`; Microsoft keeps the consent until you revoke it at <https://myapplications.microsoft.com>.

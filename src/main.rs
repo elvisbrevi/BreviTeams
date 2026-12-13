@@ -45,10 +45,6 @@ enum Cmd {
         /// Directory (tenant) id of your Entra app registration (with --client-id).
         #[arg(long, env = "BREVITEAMS_TENANT", requires = "client_id")]
         tenant: Option<String>,
-        /// Also ask for the channel permissions that need a Microsoft 365 admin's consent
-        /// (reading, editing and deleting channel messages).
-        #[arg(long)]
-        channels: bool,
     },
     /// Forget the Microsoft account (Microsoft keeps the consent; revoke it at
     /// https://myapplications.microsoft.com).
@@ -223,14 +219,10 @@ fn run() -> Result<()> {
                 println!("Vault created at {}", path.display());
             }
         }
-        Cmd::Login {
-            client_id,
-            tenant,
-            channels,
-        } => {
+        Cmd::Login { client_id, tenant } => {
             let mut v = open()?;
             let app = setup::entra_app(&mut v, client_id.zip(tenant))?;
-            let session = setup::microsoft_login(&breviteams::graph::Login::start(&app, channels))?;
+            let session = setup::microsoft_login(&breviteams::graph::Login::start(&app))?;
             let shown = json!({"ok": true, "name": session.name, "upn": session.upn, "scopes": session.scopes});
             v.sign_in(app, session)?;
             if j {
@@ -318,7 +310,7 @@ fn run() -> Result<()> {
             }
         }
         Cmd::Tools => {
-            let list = tools::definitions(true);
+            let list = tools::definitions(true, "");
             if j {
                 print_json(&json!(list));
             } else {
