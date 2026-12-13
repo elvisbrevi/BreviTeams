@@ -55,7 +55,7 @@
   pre:has(.copy) { padding-top: 40px; }
   pre .c { color: #8b88a8; }
   pre .t { color: #d2a8ff; }
-  .copy { position: absolute; top: 8px; right: 8px; font: 12px system-ui; padding: 4px 8px; border-radius: 6px; border: 1px solid #ffffff2a;
+  .copy { user-select: none; position: absolute; top: 8px; right: 8px; font: 12px system-ui; padding: 4px 8px; border-radius: 6px; border: 1px solid #ffffff2a;
     background: #ffffff14; color: var(--code-fg); cursor: pointer; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
   .feat { padding: 20px; border: 1px solid var(--line); border-radius: 14px; }
@@ -73,7 +73,7 @@
 <body>
 <div class="wrap">
   <header>
-    <a class="logo" href="/"><img src="/logo.png" alt="" width="28" height="28">BreviTeams</a>
+    <a class="logo" href="/"><img src="/favicon.png" alt="" width="28" height="28">BreviTeams</a>
     <nav>
       <a href="#how">How it works</a>
       <a href="#why">Why</a>
@@ -141,14 +141,16 @@ claude mcp add --scope user --transport http breviteams \
 
   <section id="permissions">
     <h2>Only what your app allows</h2>
-    <p class="sub">The permissions are delegated: it sees and does only what you can in Teams. Agents get the tools your app's permissions cover, so a small app works too: with just <code>Chat.Read</code> and <code>ChatMessage.Send</code> you read, search, send cards and react in your chats.</p>
+    <p class="sub">BreviTeams uses the permissions your app registration has, nothing more. They are delegated: it sees and does only what you can in Teams. Agents get the tools your app's permissions cover, so a small app works too: with just <code>User.Read</code>, <code>Chat.Read</code> and <code>ChatMessage.Send</code> you read, search, send cards, mention chat members and react in your chats. Every app needs <code>User.Read</code> to sign in.</p>
     <div class="scroll"><table>
       <tr><th>Feature</th><th>Needs any of</th></tr>
       <tr><td>List, read and search chats</td><td><code>Chat.Read</code> <code>Chat.ReadWrite</code></td></tr>
-      <tr><td>Send cards, images, mentions and reactions</td><td><code>ChatMessage.Send</code> <code>Chat.ReadWrite</code></td></tr>
+      <tr><td>Send cards, images and reactions</td><td><code>ChatMessage.Send</code> <code>Chat.ReadWrite</code> <code>ChannelMessage.Send</code> (channels)</td></tr>
+      <tr><td>Mention chat members</td><td>the above, plus <code>Chat.Read</code> or <code>Chat.ReadWrite</code></td></tr>
       <tr><td>Edit and delete your messages</td><td><code>Chat.ReadWrite</code></td></tr>
-      <tr><td>Attach files</td><td><code>Files.ReadWrite.All</code></td></tr>
-      <tr><td>Teams, channels and people</td><td><code>Team.ReadBasic.All</code> <code>ChannelMessage.Send</code> <code>User.ReadBasic.All</code></td></tr>
+      <tr><td>Attach files</td><td><code>Files.ReadWrite.All</code> and <code>Chat.Read</code></td></tr>
+      <tr><td>List teams and channels</td><td><code>Team.ReadBasic.All</code>, and <code>Channel.ReadBasic.All</code> for channels</td></tr>
+      <tr><td>Find people, mention by email</td><td><code>User.ReadBasic.All</code></td></tr>
       <tr><td>Read and edit channel messages</td><td><code>ChannelMessage.Read.All</code> <code>ChannelMessage.ReadWrite</code> (admin consent)</td></tr>
     </table></div>
   </section>
@@ -172,7 +174,7 @@ claude mcp add --scope user --transport http breviteams \
   if (!save && !matchMedia("(prefers-reduced-motion: reduce)").matches) v.play().catch(() => {});
   for (const b of document.querySelectorAll(".copy")) {
     b.addEventListener("click", async () => {
-      const text = b.parentElement.innerText.replace(/^Copy\n?/, "").replace(/^Copied!\n?/, "");
+      const text = [...b.parentElement.childNodes].filter((n) => n !== b).map((n) => n.textContent).join("");
       try {
         await navigator.clipboard.writeText(text.trim());
         b.textContent = "Copied!";

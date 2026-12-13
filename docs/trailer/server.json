@@ -5,5 +5,5 @@
  {"out": ["✓ All set: https://teams.contoso.com/mcp"], "color": "#3fb950"}, {"wait": 0.4},
  {"type": "breviteams server on", "cps": 24}, {"wait": 0.5},
  {"out": ["MCP server on. Add it to Claude Code with:", ""], "prompt": false},
- {"out": ["  claude mcp add --transport http breviteams https://teams.contoso.com/mcp --header \"Authorization: Bearer bt_Q7mVx2LpZ9rT4kN8wE1yH6aD3sF5gJ0u\""], "color": "#3fb950", "prompt": false},
+ {"out": ["  claude mcp add --scope user --transport http breviteams https://teams.contoso.com/mcp --header \"Authorization: Bearer bt_Q7mVx2LpZ9rT4kN8wE1yH6aD3sF5gJ0u\""], "color": "#3fb950", "prompt": false},
  {"out": [""]}, {"wait": 2.2}]

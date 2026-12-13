@@ -86,7 +86,8 @@ def main():
         elif "wait" in s:
             emit(round(s["wait"] * FPS))
     ff.stdin.close()
-    ff.wait()
+    if ff.wait() != 0:
+        sys.exit(f"ffmpeg exited with {ff.returncode}")
 
 
 main()

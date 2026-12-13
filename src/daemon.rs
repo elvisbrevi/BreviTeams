@@ -430,16 +430,11 @@ mod tests {
             local_port: 7879,
         }))
         .unwrap();
-        // As `server_connection` with no server running (not this machine's real one).
-        let configured = |v: &mut crate::Vault| {
-            connection(
-                &v.server_token().unwrap(),
-                v.cloud_setup().unwrap().as_ref(),
-                None,
-            )
-        };
-        let a = configured(&mut v);
-        let b = configured(&mut v);
+        // An empty home: no server.json, so not this machine's real server either.
+        // SAFETY: no other test reads BREVITEAMS_HOME.
+        unsafe { std::env::set_var("BREVITEAMS_HOME", dir.path()) };
+        let a = server_connection(&mut v).unwrap();
+        let b = server_connection(&mut v).unwrap();
         assert!(a.public);
         // On without a tunnel: shows the local URL, not a public one that doesn't respond.
         let token = v.server_token().unwrap();

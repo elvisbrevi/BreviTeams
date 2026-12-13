@@ -172,7 +172,8 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 `tests/graph_mock.rs` exercises sending, reading, editing and reacting against a fake Graph.
 
 The landing page is `site/` (a static Cloudflare Worker: `cd site && npx wrangler deploy`). Its
-trailer is rebuilt from `docs/trailer/`: `chat.cjs` (Playwright) and `term.py` draw the footage,
-and `vidcapture render trailer.json --web --poster 2.2s --gif` edits it.
+trailer is rebuilt with `docs/trailer/build.sh`: `chat.cjs` (Playwright) and `term.py` draw the
+footage, `vidcapture` edits it from `trailer.json`, and the script copies the results to the site
+and the README.
 
 [MIT](LICENSE) license.
