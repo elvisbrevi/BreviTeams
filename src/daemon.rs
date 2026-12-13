@@ -430,6 +430,9 @@ mod tests {
             local_port: 7879,
         }))
         .unwrap();
+        // An empty home: no server.json, so not this machine's real server either.
+        // SAFETY: no other test reads BREVITEAMS_HOME.
+        unsafe { std::env::set_var("BREVITEAMS_HOME", dir.path()) };
         let a = server_connection(&mut v).unwrap();
         let b = server_connection(&mut v).unwrap();
         assert!(a.public);

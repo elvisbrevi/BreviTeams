@@ -1,0 +1,9 @@
+[{"wait": 0.5}, {"type": "cargo install --locked breviteams", "cps": 30},
+ {"out": ["    Installed package `breviteams v0.1.0` (executable `breviteams`)"], "color": "#8b949e"}, {"wait": 0.4},
+ {"type": "breviteams setup", "cps": 24},
+ {"out": ["[1/5] Encrypted vault                 ✓ created", "[2/5] Your Entra app · Microsoft      ✓ Ana Pérez (ana@contoso.com)", "[4/5] Domain                          ✓ teams.contoso.com"], "color": "#8b949e", "prompt": false},
+ {"out": ["✓ All set: https://teams.contoso.com/mcp"], "color": "#3fb950"}, {"wait": 0.4},
+ {"type": "breviteams server on", "cps": 24}, {"wait": 0.5},
+ {"out": ["MCP server on. Add it to Claude Code with:", ""], "prompt": false},
+ {"out": ["  claude mcp add --scope user --transport http breviteams https://teams.contoso.com/mcp --header \"Authorization: Bearer bt_Q7mVx2LpZ9rT4kN8wE1yH6aD3sF5gJ0u\""], "color": "#3fb950", "prompt": false},
+ {"out": [""]}, {"wait": 2.2}]

@@ -1,11 +1,18 @@
+<p align="center"><img src="site/public/logo.png" alt="" width="96"></p>
+
 <h1 align="center">BreviTeams</h1>
 
 <p align="center"><b>Microsoft Teams, for your AI agents.</b><br>
 Read and send Teams messages as yourself, from any agent, through a server of your own.</p>
 
 <p align="center">
+  <a href="https://breviteams.elvisbrevi.cl">Website</a> ·
   <a href="https://crates.io/crates/breviteams">crates.io</a> ·
   <a href="https://github.com/elvisbrevi/BreviTeams/releases">Downloads</a>
+</p>
+
+<p align="center">
+  <a href="https://breviteams.elvisbrevi.cl"><img src="https://raw.githubusercontent.com/elvisbrevi/BreviTeams/main/docs/trailer.gif" alt="BreviTeams trailer" width="720"></a>
 </p>
 
 ## Get started
@@ -163,5 +170,10 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
 `tests/graph_mock.rs` exercises sending, reading, editing and reacting against a fake Graph.
+
+The landing page is `site/` (a static Cloudflare Worker: `cd site && npx wrangler deploy`). Its
+trailer is rebuilt with `docs/trailer/build.sh`: `chat.cjs` (Playwright) and `term.py` draw the
+footage, `vidcapture` edits it from `trailer.json`, and the script copies the results to the site
+and the README.
 
 [MIT](LICENSE) license.
