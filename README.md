@@ -20,7 +20,7 @@ Read and send Teams messages as yourself, from any agent, through a server of yo
 On your server:
 
 ```bash
-cargo install --locked breviteams
+cargo install --locked --git https://github.com/elvisbrevi/BreviTeams
 breviteams setup       # encrypted vault + your Entra app + Microsoft sign-in + (optional) fixed URL
 breviteams server on   # starts the MCP server and gives you the command for your agents
 ```
