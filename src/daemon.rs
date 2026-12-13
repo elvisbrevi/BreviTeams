@@ -430,8 +430,16 @@ mod tests {
             local_port: 7879,
         }))
         .unwrap();
-        let a = server_connection(&mut v).unwrap();
-        let b = server_connection(&mut v).unwrap();
+        // As `server_connection` with no server running (not this machine's real one).
+        let configured = |v: &mut crate::Vault| {
+            connection(
+                &v.server_token().unwrap(),
+                v.cloud_setup().unwrap().as_ref(),
+                None,
+            )
+        };
+        let a = configured(&mut v);
+        let b = configured(&mut v);
         assert!(a.public);
         // On without a tunnel: shows the local URL, not a public one that doesn't respond.
         let token = v.server_token().unwrap();

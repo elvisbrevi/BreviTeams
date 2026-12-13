@@ -1,0 +1,109 @@
+<!doctype html>
+<!-- A Teams-like chat (fictional people and data) whose state is a function of time:
+     render(t) draws the moment t seconds in, so chat.cjs can capture it frame by frame. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: #1f1f1f; color: #e8e8e8;
+    font: 14px/1.45 "DejaVu Sans", system-ui, sans-serif; display: flex; }
+  .rail { width: 64px; background: #141414; display: flex; flex-direction: column; align-items: center; padding-top: 14px; gap: 18px; }
+  .rail i { width: 28px; height: 28px; border-radius: 8px; background: #2c2c2c; display: block; }
+  .rail i.on { background: #6b5cff; }
+  .list { width: 300px; background: #1a1a1a; border-right: 1px solid #2b2b2b; padding: 16px 12px; }
+  .list h2 { font-size: 18px; margin: 4px 8px 16px; }
+  .chat { display: flex; gap: 10px; padding: 10px 8px; border-radius: 8px; align-items: center; }
+  .chat.on { background: #2d2c3d; }
+  .chat small { color: #9a9a9a; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 200px; }
+  .av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: #fff; flex: none; }
+  .main { flex: 1; display: flex; flex-direction: column; }
+  .top { height: 60px; border-bottom: 1px solid #2b2b2b; display: flex; align-items: center; gap: 12px; padding: 0 24px; font-size: 17px; font-weight: 700; }
+  .top span { font-weight: 400; color: #9a9a9a; font-size: 13px; }
+  .msgs { flex: 1; padding: 18px 40px; display: flex; flex-direction: column; gap: 14px; justify-content: flex-end; overflow: hidden;
+    -webkit-mask-image: linear-gradient(transparent, #000 70px); mask-image: linear-gradient(transparent, #000 70px); }
+  .m { display: flex; gap: 12px; align-items: flex-start; transition: none; }
+  .m.me { flex-direction: row-reverse; }
+  .who { font-size: 12px; color: #a8a8a8; margin-bottom: 3px; }
+  .bubble { background: #292929; border-radius: 8px; padding: 9px 13px; max-width: 560px; }
+  .me .bubble { background: #34315a; }
+  .at { color: #b4a9ff; font-weight: 700; }
+  /* The card BreviTeams sends: stripe on the left edge, band with the label at the bottom. */
+  .card { width: 560px; background: #262626; border-radius: 8px; overflow: hidden; display: flex; border: 1px solid #3a3a3a; }
+  .stripe { width: 5px; background: #6b5cff; flex: none; }
+  .cbody { flex: 1; }
+  .cin { padding: 14px 16px 12px; }
+  .cin h3 { margin: 0 0 8px; font-size: 18px; }
+  .cin ul { margin: 0 0 10px; padding-left: 18px; }
+  .green { color: #6ad06a; font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td, th { border: 1px solid #3d3d3d; padding: 5px 8px; text-align: left; }
+  th { background: #2f2f2f; }
+  .band { background: #2d2a52; padding: 6px 14px; font-size: 12px; color: #d6d1ff; text-align: right; }
+  .card2 { width: 560px; border-radius: 8px; overflow: hidden; border: 1px solid #3a3a3a; background: #262626; }
+  .good { background: #1f3b26; padding: 10px 16px; font-weight: 700; font-size: 16px; }
+  .facts { padding: 10px 16px; display: grid; grid-template-columns: 110px 1fr; gap: 4px 12px; font-size: 13px; }
+  .facts b { color: #a8a8a8; font-weight: 400; }
+  .btn { margin: 4px 16px 14px; display: inline-block; border: 1px solid #6b5cff; color: #cfc9ff; border-radius: 6px; padding: 5px 14px; font-size: 13px; }
+  .file { display: flex; gap: 12px; align-items: center; background: #262626; border: 1px solid #3a3a3a; border-radius: 8px; padding: 10px 14px; width: 330px; }
+  .pdf { width: 32px; height: 40px; border-radius: 4px; background: #d13438; color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: end center; padding-bottom: 5px; }
+  .file small { color: #9a9a9a; display: block; }
+  .reacts { display: flex; gap: 6px; margin-top: 6px; justify-content: flex-end; }
+  .reacts span { background: #2f2f2f; border: 1px solid #444; border-radius: 999px; padding: 1px 9px; font-size: 13px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .typing { color: #9a9a9a; font-size: 13px; font-style: italic; height: 18px; padding-left: 40px; }
+</style>
+</head>
+<body>
+<div class="rail"><i></i><i class="on"></i><i></i><i></i></div>
+<div class="list">
+  <h2>Chat</h2>
+  <div class="chat on"><div class="av" style="background:#8a4fff">PA</div><div><b>Project Atlas</b><small id="preview">Ana: Pushed the Q4 numbers…</small></div></div>
+  <div class="chat"><div class="av" style="background:#c2410c">DR</div><div><b>Diego Rojas</b><small>See you at the standup</small></div></div>
+  <div class="chat"><div class="av" style="background:#0e7490">ML</div><div><b>Marta López</b><small>Thanks!</small></div></div>
+  <div class="chat"><div class="av" style="background:#4d7c0f">DS</div><div><b>Design sync</b><small>New mockups are up</small></div></div>
+</div>
+<div class="main">
+  <div class="top"><div class="av" style="background:#8a4fff">PA</div>Project Atlas <span>· 6 members</span></div>
+  <div class="msgs">
+    <div class="m" id="m1"><div class="av" style="background:#be185d">AP</div><div><div class="who">Ana Pérez · 9:12</div>
+      <div class="bubble">Pushed the Q4 numbers. Can someone summarize them for the steering committee?</div></div></div>
+    <div class="m" id="m2"><div class="av" style="background:#c2410c">DR</div><div><div class="who">Diego Rojas · 9:20</div>
+      <div class="bubble">I'll review the budget table after lunch 👍</div></div></div>
+    <div class="m me" id="m3"><div class="stack">
+      <div class="who">You · 9:41</div>
+      <div class="bubble" id="t3"><span class="at">Ana Pérez</span> here's the summary for Friday 👇</div>
+      <div class="card" id="c1"><div class="stripe"></div><div class="cbody"><div class="cin">
+        <h3>Q4 summary</h3>
+        <ul><li><b>Revenue</b> up 18% vs Q3</li><li><span class="green">3 of 4</span> milestones done</li></ul>
+        <table><tr><th>Region</th><th>Status</th></tr><tr><td>North</td><td>On track</td></tr><tr><td>South</td><td>Needs budget</td></tr></table>
+      </div><div class="band">🤖 Sent by Claude · BreviTeams</div></div></div>
+      <div class="card2" id="c2"><div class="good">Steering committee ✅</div>
+        <div class="facts"><b>Owner</b><span>Ana Pérez</span><b>Due</b><span>Friday</span><b>Decision</b><span>Approve South budget</span></div>
+        <span class="btn">Open dashboard</span></div>
+      <div class="file" id="f1"><div class="pdf">PDF</div><div><b>Q4-report.pdf</b><small>2.1 MB · Microsoft Teams Chat Files</small></div></div>
+      <div class="reacts" id="r1"><span>👍 2</span><span>🎉 1</span></div>
+    </div></div>
+  </div>
+  <div class="typing" id="typing"></div>
+</div>
+<script>
+  // [element, appears at (s)]; t >= FULL shows everything (the hook's still frame).
+  const steps = [["m3", 0.6], ["t3", 0.6], ["c1", 1.3], ["c2", 2.1], ["f1", 2.8], ["r1", 3.8]];
+  const ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+  window.render = t => {
+    for (const [id, at] of steps) {
+      const el = document.getElementById(id);
+      const k = ease((t - at) / 0.35);
+      el.style.opacity = k;
+      el.style.transform = `translateY(${(1 - k) * 18}px)`;
+      // Not yet sent: take no room, so the chat scrolls up as messages arrive.
+      el.style.display = t < at ? "none" : "";
+    }
+    document.getElementById("typing").textContent = t > 0.1 && t < 0.6 ? "You are typing…" : "";
+    document.getElementById("preview").textContent = t >= 0.6 ? "You: Ana Pérez here's the summary…" : "Ana: Pushed the Q4 numbers…";
+  };
+  render(0);
+</script>
+</body>
+</html>

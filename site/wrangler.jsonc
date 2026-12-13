@@ -1,0 +1,9 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "breviteams",
+  "compatibility_date": "2026-12-01",
+  // Static landing page: assets-only Worker (no server code).
+  "assets": { "directory": "./public" },
+  "routes": [{ "pattern": "breviteams.elvisbrevi.cl", "custom_domain": true }],
+  "workers_dev": true
+}

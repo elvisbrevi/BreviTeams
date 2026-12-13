@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BreviTeams — Microsoft Teams, for your AI agents</title>
+<meta name="description" content="Read and send Microsoft Teams messages as yourself from Claude, ChatGPT or any MCP client. It runs on your server, with your own Entra app: nothing to install anywhere else.">
+<meta property="og:title" content="BreviTeams — Microsoft Teams, for your AI agents">
+<meta property="og:description" content="Your agents read and send Teams messages as you: rich cards, files and mentions, from your own server.">
+<meta property="og:image" content="https://breviteams.elvisbrevi.cl/poster.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #ffffff; --fg: #0e0d1a; --muted: #5d5b72; --card: #f4f3fb; --line: #e4e2f1;
+    --accent: #6b5cff; --accent-2: #19b6c9; --code: #0e0d1a; --code-fg: #e9e7ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #07070f; --fg: #eeedf8; --muted: #a09eb8; --card: #12111f; --line: #24223a; --code: #0d0c18; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
+  a { color: inherit; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  .logo { font-weight: 800; font-size: 20px; text-decoration: none; letter-spacing: -0.02em;
+    display: inline-flex; align-items: center; gap: 10px; }
+  .logo img { border-radius: 7px; }
+  nav a { margin-left: 22px; color: var(--muted); text-decoration: none; font-size: 15px; }
+  nav a:hover { color: var(--fg); }
+  .hero { text-align: center; padding: 56px 0 28px;
+    background: radial-gradient(60% 50% at 50% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%); }
+  .tag { display: inline-block; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--muted); }
+  h1 { font-size: clamp(38px, 6vw, 66px); line-height: 1.05; letter-spacing: -0.035em; margin: 18px 0 14px; }
+  h1 span { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: 20px; color: var(--muted); max-width: 660px; margin: 0 auto 28px; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { padding: 12px 20px; border-radius: 10px; text-decoration: none; font-weight: 600; border: 1px solid var(--line); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .video { margin: 40px auto 0; max-width: 960px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line);
+    box-shadow: 0 30px 80px -20px color-mix(in srgb, var(--accent) 45%, transparent); background: #000; }
+  .video video { display: block; width: 100%; height: auto; }
+  section { padding: 64px 0; }
+  h2 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .step { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .step h3 { margin: 0 0 10px; font-size: 17px; }
+  .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 14px; margin-right: 8px; }
+  pre { position: relative; margin: 0; background: var(--code); color: var(--code-fg); border-radius: 10px; padding: 14px 16px;
+    font: 14px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  pre:has(.copy) { padding-top: 40px; }
+  pre .c { color: #8b88a8; }
+  pre .t { color: #d2a8ff; }
+  .copy { position: absolute; top: 8px; right: 8px; font: 12px system-ui; padding: 4px 8px; border-radius: 6px; border: 1px solid #ffffff2a;
+    background: #ffffff14; color: var(--code-fg); cursor: pointer; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+  .feat { padding: 20px; border: 1px solid var(--line); border-radius: 14px; }
+  .feat b { display: block; margin-bottom: 6px; }
+  .feat p { margin: 0; color: var(--muted); font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td code, .sub code { font-size: 13px; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  @media (max-width: 720px) { nav a:not(.gh) { display: none; } }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="logo" href="/"><img src="/logo.png" alt="" width="28" height="28">BreviTeams</a>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#why">Why</a>
+      <a href="#permissions">Permissions</a>
+      <a class="gh" href="https://github.com/elvisbrevi/BreviTeams">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<div class="hero">
+  <div class="wrap">
+    <span class="tag">Open source · Rust · MCP</span>
+    <h1>Microsoft Teams,<br><span>for your AI agents</span></h1>
+    <p class="lead">Your agents read and send Teams messages as you, from Claude, ChatGPT or any MCP client. It runs on your server with your own Entra app, and nothing gets installed anywhere else.</p>
+    <div class="cta">
+      <a class="btn primary" href="#how">Get started</a>
+      <a class="btn" href="https://github.com/elvisbrevi/BreviTeams">View on GitHub</a>
+    </div>
+    <div class="video">
+      <video id="trailer" src="/trailer.mp4?v=0.1.0" poster="/poster.jpg?v=0.1.0" controls muted loop playsinline preload="none" aria-label="BreviTeams trailer"></video>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <section id="how">
+    <h2>Up and running in a minute</h2>
+    <p class="sub">Install it on one server. Everywhere else, just add an MCP server.</p>
+    <div class="steps">
+      <div class="step">
+        <h3><span class="num">1</span>On the server</h3>
+<pre><button class="copy">Copy</button>cargo install --locked breviteams
+breviteams setup
+breviteams server on</pre>
+      </div>
+      <div class="step">
+        <h3><span class="num">2</span>On each machine with an agent</h3>
+<pre><span class="c"># paste the command printed by server on</span>
+claude mcp add --scope user --transport http breviteams \
+  https://…/mcp --header "Authorization: Bearer bt_…"</pre>
+      </div>
+      <div class="step">
+        <h3><span class="num">3</span>Just ask</h3>
+<pre><span class="c">&gt; What did Ana write in Project Atlas today?</span>
+<span class="t">● breviteams - read_messages</span>
+<span class="c">&gt; Send them the summary as a card, with the PDF</span>
+<span class="t">● breviteams - send_message</span>
+● Done, posted as you.</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="why">
+    <h2>Why BreviTeams</h2>
+    <p class="sub">The messages you'd write yourself, written for you, and only when you ask.</p>
+    <div class="grid">
+      <div class="feat"><b>Reads only when you ask</b><p>No bot answering on its own. Your agent lists, reads and searches your chats on request.</p></div>
+      <div class="feat"><b>Messages that look good</b><p>Markdown turned into a styled card, raw HTML, or any Adaptive Card: tables, FactSets, buttons.</p></div>
+      <div class="feat"><b>Files, images and mentions</b><p>Attachments shared with the chat, inline images, @mentions, quotes and reactions.</p></div>
+      <div class="feat"><b>Your own Entra app</b><p>No shared app or third party in between. It asks only for the permissions your app already has.</p></div>
+      <div class="feat"><b>Encrypted on your server</b><p>The Microsoft token lives in a vault encrypted with Argon2id and XChaCha20-Poly1305.</p></div>
+      <div class="feat"><b>Any MCP client</b><p>Claude Code, claude.ai, ChatGPT, Codex, Gemini or anything that speaks MCP over HTTP.</p></div>
+    </div>
+  </section>
+
+  <section id="permissions">
+    <h2>Only what your app allows</h2>
+    <p class="sub">The permissions are delegated: it sees and does only what you can in Teams. Agents get the tools your app's permissions cover, so a small app works too: with just <code>Chat.Read</code> and <code>ChatMessage.Send</code> you read, search, send cards and react in your chats.</p>
+    <div class="scroll"><table>
+      <tr><th>Feature</th><th>Needs any of</th></tr>
+      <tr><td>List, read and search chats</td><td><code>Chat.Read</code> <code>Chat.ReadWrite</code></td></tr>
+      <tr><td>Send cards, images, mentions and reactions</td><td><code>ChatMessage.Send</code> <code>Chat.ReadWrite</code></td></tr>
+      <tr><td>Edit and delete your messages</td><td><code>Chat.ReadWrite</code></td></tr>
+      <tr><td>Attach files</td><td><code>Files.ReadWrite.All</code></td></tr>
+      <tr><td>Teams, channels and people</td><td><code>Team.ReadBasic.All</code> <code>ChannelMessage.Send</code> <code>User.ReadBasic.All</code></td></tr>
+      <tr><td>Read and edit channel messages</td><td><code>ChannelMessage.Read.All</code> <code>ChannelMessage.ReadWrite</code> (admin consent)</td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>A fixed URL on your domain</h2>
+    <p class="sub">Without a domain, the URL changes every time the server starts. With a domain on Cloudflare it stays fixed, and claude.ai or ChatGPT can add it as a custom connector. The setup signs in to Cloudflare for you: no tokens to copy.</p>
+<pre><button class="copy">Copy</button>breviteams setup</pre>
+  </section>
+
+  <footer>
+    <span>BreviTeams · MIT · by <a href="https://github.com/elvisbrevi">Elvis Brevi</a></span>
+    <span><a href="https://crates.io/crates/breviteams">crates.io</a> · <a href="https://github.com/elvisbrevi/BreviTeams">GitHub</a> · Sister project: <a href="https://brevikey.elvisbrevi.cl">BreviKey</a></span>
+  </footer>
+</div>
+
+<script>
+  // Autoplay only if the user did not ask to save data or reduce motion.
+  const v = document.getElementById("trailer");
+  const save = navigator.connection && navigator.connection.saveData;
+  if (!save && !matchMedia("(prefers-reduced-motion: reduce)").matches) v.play().catch(() => {});
+  for (const b of document.querySelectorAll(".copy")) {
+    b.addEventListener("click", async () => {
+      const text = b.parentElement.innerText.replace(/^Copy\n?/, "").replace(/^Copied!\n?/, "");
+      try {
+        await navigator.clipboard.writeText(text.trim());
+        b.textContent = "Copied!";
+      } catch {
+        getSelection().selectAllChildren(b.parentElement);
+        b.textContent = "Ctrl+C";
+      }
+      setTimeout(() => (b.textContent = "Copy"), 1500);
+    });
+  }
+</script>
+</body>
+</html>

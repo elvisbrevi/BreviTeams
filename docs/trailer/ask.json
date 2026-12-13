@@ -1,0 +1,9 @@
+[{"wait": 0.4}, {"type": "claude", "cps": 18}, {"wait": 0.3},
+ {"out": ["", "> What did Ana write in Project Atlas today?", ""], "prompt": false}, {"wait": 0.7},
+ {"out": ["● breviteams - read_messages (chat: \"Project Atlas\")"], "color": "#d2a8ff", "prompt": false},
+ {"out": ["  └  2 new messages since 9:00"], "color": "#8b949e", "prompt": false}, {"wait": 0.6},
+ {"out": ["", "● Ana pushed the Q4 numbers and asked for a summary for the", "  steering committee. Diego will review the budget table", "  after lunch."], "prompt": false}, {"wait": 1.4},
+ {"out": ["", "> Send them the summary as a card, with the PDF. Mention Ana.", ""], "prompt": false}, {"wait": 0.7},
+ {"out": ["● breviteams - send_message (chat: \"Project Atlas\", card, files: Q4-report.pdf)"], "color": "#d2a8ff", "prompt": false},
+ {"out": ["  └  Sent as you · 1 mention · 1 file"], "color": "#8b949e", "prompt": false}, {"wait": 0.5},
+ {"out": ["", "● Done: the summary, a decision card and the report are in", "  Project Atlas, with a @mention for Ana."], "prompt": false}, {"wait": 2.0}]
