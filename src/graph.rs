@@ -258,7 +258,7 @@ impl Graph {
             ))
         })?;
         self.lock_vault()
-            .rotate_refresh_token(&session.user_id, &tokens.refresh)?;
+            .rotate_refresh_token(&session, &tokens.refresh)?;
         // Renewed five minutes early, so a long call never runs out mid-way.
         let until = Instant::now() + Duration::from_secs(tokens.expires_in.saturating_sub(300));
         *cached = Some((session.user_id, tokens.access.clone(), until));

@@ -39,11 +39,11 @@ enum Cmd {
     /// Sign in to Microsoft (Teams) in a browser, on this machine or any other, with your own
     /// Entra app registration (asked for the first time, then kept in the vault).
     Login {
-        /// Application (client) id of your Entra app registration.
-        #[arg(long, env = "BREVITEAMS_CLIENT_ID")]
+        /// Application (client) id of your Entra app registration (with --tenant).
+        #[arg(long, env = "BREVITEAMS_CLIENT_ID", requires = "tenant")]
         client_id: Option<String>,
-        /// Directory (tenant) id of your Entra app registration.
-        #[arg(long, env = "BREVITEAMS_TENANT")]
+        /// Directory (tenant) id of your Entra app registration (with --client-id).
+        #[arg(long, env = "BREVITEAMS_TENANT", requires = "client_id")]
         tenant: Option<String>,
         /// Also ask for the channel permissions that need a Microsoft 365 admin's consent
         /// (reading, editing and deleting channel messages).
@@ -229,11 +229,10 @@ fn run() -> Result<()> {
             channels,
         } => {
             let mut v = open()?;
-            let app = setup::entra_app(&mut v, client_id.as_deref(), tenant.as_deref())?;
+            let app = setup::entra_app(&mut v, client_id.zip(tenant))?;
             let session = setup::microsoft_login(&breviteams::graph::Login::start(&app, channels))?;
             let shown = json!({"ok": true, "name": session.name, "upn": session.upn, "scopes": session.scopes});
-            v.set_entra_app(app)?;
-            v.set_microsoft(Some(session))?;
+            v.sign_in(app, session)?;
             if j {
                 print_json(&shown);
             } else {

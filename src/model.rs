@@ -12,40 +12,38 @@ pub struct EntraApp {
 }
 
 impl EntraApp {
-    /// Checks the ids before they go into Microsoft's sign-in URLs.
+    /// Checks the ids before they go into Microsoft's sign-in URLs, and normalizes them.
     pub fn new(client_id: &str, tenant: &str) -> crate::Result<Self> {
-        let (client_id, tenant) = (client_id.trim(), tenant.trim());
-        if !is_guid(client_id) {
+        let guid = |s: &str| {
+            uuid::Uuid::parse_str(s.trim())
+                .ok()
+                .map(|u| u.hyphenated().to_string())
+        };
+        let Some(client_id) = guid(client_id) else {
             return Err(crate::Error::Invalid(
                 "the application (client) id is a GUID like 11111111-2222-3333-4444-555555555555"
                     .into(),
             ));
+        };
+        if let Some(tenant) = guid(tenant) {
+            return Ok(Self { client_id, tenant });
         }
+        let tenant = tenant.trim().to_ascii_lowercase();
         let domain = tenant.contains('.')
             && tenant.len() <= 253
             && tenant
                 .split('.')
                 .all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
-        if !(is_guid(tenant) || domain || matches!(tenant, "organizations" | "common")) {
+        // `organizations` and `common` only work for apps registered as multi-tenant.
+        if !(domain || matches!(tenant.as_str(), "organizations" | "common")) {
             return Err(crate::Error::Invalid(
-                "the tenant is the directory (tenant) id, a domain like contoso.com, or \
-                 `organizations`"
+                "the tenant is the directory (tenant) id, a GUID like the client id, or your \
+                 domain like contoso.com"
                     .into(),
             ));
         }
-        Ok(Self {
-            client_id: client_id.to_ascii_lowercase(),
-            tenant: tenant.to_ascii_lowercase(),
-        })
+        Ok(Self { client_id, tenant })
     }
-}
-
-fn is_guid(s: &str) -> bool {
-    let parts: Vec<&str> = s.split('-').collect();
-    parts.iter().map(|p| p.len()).eq([8, 4, 4, 4, 12])
-        && parts
-            .iter()
-            .all(|p| p.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
 /// The Microsoft account BreviTeams acts as (delegated, never an app identity).
@@ -53,7 +51,7 @@ fn is_guid(s: &str) -> bool {
 pub struct MsSession {
     /// The Entra application the token was issued to.
     pub client_id: String,
-    /// The tenant the sign-in went to (`organizations` or a tenant id).
+    /// The tenant the sign-in went to (see [`EntraApp::tenant`]).
     pub tenant: String,
     pub refresh_token: String,
     /// The account's Entra object id.
@@ -172,8 +170,17 @@ mod tests {
         let app = EntraApp::new(id, " Contoso.onmicrosoft.com ").unwrap();
         assert_eq!(app.client_id, id.to_ascii_lowercase());
         assert_eq!(app.tenant, "contoso.onmicrosoft.com");
-        assert!(EntraApp::new(id, id).is_ok());
-        assert!(EntraApp::new(id, "organizations").is_ok());
+        assert_eq!(
+            EntraApp::new(id, id).unwrap().tenant,
+            id.to_ascii_lowercase()
+        );
+        assert_eq!(
+            EntraApp::new(id, "Organizations").unwrap().tenant,
+            "organizations"
+        );
+        // Forms users paste from other tools are normalized.
+        let braced = EntraApp::new("{11111111-2222-3333-4444-55555555555a}", "contoso.com");
+        assert_eq!(braced.unwrap().client_id, id.to_ascii_lowercase());
         for tenant in [
             "",
             "contoso",

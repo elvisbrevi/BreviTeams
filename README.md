@@ -81,7 +81,9 @@ vault. `breviteams setup` (or `breviteams login`) asks for it the first time:
    Redirect URI: *Public client/native (mobile & desktop)* → `http://localhost`.
 2. *API permissions → Add a permission → Microsoft Graph → Delegated permissions*:
    `User.Read User.ReadBasic.All Chat.ReadWrite ChannelMessage.Send Team.ReadBasic.All
-   Channel.ReadBasic.All Files.ReadWrite.All offline_access`.
+   Channel.ReadBasic.All Files.ReadWrite.All offline_access`. To read and edit channels, also
+   `ChannelMessage.Read.All ChannelMessage.ReadWrite`, then an administrator clicks *Grant admin
+   consent*.
 3. Copy the *Application (client) ID* and the *Directory (tenant) ID* from its Overview.
 
 ```bash
@@ -91,15 +93,15 @@ breviteams login --client-id <application-id> --tenant <tenant-id>   # or let it
 The permissions are delegated: BreviTeams sees and does only what you can in Teams, as you.
 The ones above don't need an administrator (unless your organization requires one for every
 app) and cover every chat feature, plus listing channels and posting, replying and reacting in
-them. **Reading, editing and deleting channel messages** also need `ChannelMessage.Read.All` and
-`ChannelMessage.ReadWrite`, which an administrator must approve (*Grant admin consent*):
+them. **Reading, editing and deleting channel messages** need the two channel permissions of
+step 2, with an administrator's consent; then sign in asking for them:
 
 ```bash
 breviteams login --channels
 ```
 
-`breviteams status` shows the app and the account. Sign out with `breviteams logout`; Microsoft
-keeps the consent until you revoke it at <https://myapplications.microsoft.com>.
+`breviteams status` shows the app and the account; `breviteams login --client-id … --tenant …`
+(or `setup` with the same flags) switches to another app. Sign out with `breviteams logout`; Microsoft keeps the consent until you revoke it at <https://myapplications.microsoft.com>.
 
 ## Fixed URL
 
@@ -131,8 +133,7 @@ Local agents (same machine) can use `breviteams mcp` over stdio.
 ## Security
 
 - Your Entra app's ids, the Microsoft refresh token, the agent tokens (SHA-256 hashes only)
-  and the Cloudflare tunnel
-  token live in one vault file encrypted with **XChaCha20-Poly1305**, under a key derived from
+  and the Cloudflare tunnel token live in one vault file encrypted with **XChaCha20-Poly1305**, under a key derived from
   your master password with **Argon2id**. It's written atomically with `0600` permissions.
 - Access tokens stay in memory and only go to `graph.microsoft.com`. Graph URLs from
   Microsoft's answers (paging links) are followed only on that host.

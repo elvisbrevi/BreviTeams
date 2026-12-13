@@ -347,14 +347,24 @@ impl Vault {
 
     // ----- Account and administration -------------------------------------
 
-    /// The Entra app registration this installation signs in with.
+    /// The Entra app registration this installation signs in with: the saved one or, for a
+    /// session saved without it, the session's.
     pub fn entra_app(&mut self) -> Result<Option<EntraApp>> {
-        self.read(|d| d.entra.clone())
+        self.read(|d| {
+            d.entra.clone().or_else(|| {
+                d.microsoft.as_ref().map(|m| EntraApp {
+                    client_id: m.client_id.clone(),
+                    tenant: m.tenant.clone(),
+                })
+            })
+        })
     }
 
-    pub fn set_entra_app(&mut self, app: EntraApp) -> Result<()> {
+    /// Saves a sign-in and the app it went through, in one write.
+    pub fn sign_in(&mut self, app: EntraApp, session: MsSession) -> Result<()> {
         self.mutate(|d| {
             d.entra = Some(app);
+            d.microsoft = Some(session);
             Ok(())
         })
     }
@@ -371,10 +381,16 @@ impl Vault {
         })
     }
 
-    /// Stores the refresh token Microsoft rotated, unless the account changed meanwhile.
-    pub fn rotate_refresh_token(&mut self, user_id: &str, refresh_token: &str) -> Result<()> {
+    /// Stores the refresh token Microsoft rotated for `used`, unless the session changed
+    /// meanwhile (another sign-in, maybe with another app).
+    pub fn rotate_refresh_token(&mut self, used: &MsSession, refresh_token: &str) -> Result<()> {
         self.mutate(|d| {
-            if let Some(m) = d.microsoft.as_mut().filter(|m| m.user_id == user_id) {
+            let same = |m: &&mut MsSession| {
+                m.user_id == used.user_id
+                    && m.client_id == used.client_id
+                    && m.refresh_token == used.refresh_token
+            };
+            if let Some(m) = d.microsoft.as_mut().filter(same) {
                 m.refresh_token = refresh_token.to_string();
             }
             Ok(())
@@ -496,18 +512,42 @@ mod tests {
         let path = dir.path().join("v.btv");
         let mut v = new_vault(&dir);
         assert!(v.microsoft().unwrap().is_none());
+        assert!(v.entra_app().unwrap().is_none());
         v.set_microsoft(Some(session("u1"))).unwrap();
+        // A session saved without its app still names it.
+        assert_eq!(v.entra_app().unwrap().unwrap().client_id, "c");
         // Another handle (the server) sees it and rotates the refresh token.
         let mut server = Vault::unlock(&path, "pw").unwrap();
-        server.rotate_refresh_token("u1", "rotated").unwrap();
+        server
+            .rotate_refresh_token(&session("u1"), "rotated")
+            .unwrap();
         assert_eq!(v.microsoft().unwrap().unwrap().refresh_token, "rotated");
-        // A rotation for an account that's no longer signed in is dropped.
+        // A rotation for a session that's no longer the signed-in one is dropped: another
+        // account, or the same account through another app.
         v.set_microsoft(Some(session("u2"))).unwrap();
-        server.rotate_refresh_token("u1", "stale").unwrap();
-        assert_eq!(
-            v.microsoft().unwrap().unwrap().refresh_token,
-            "refresh-secret-value"
-        );
+        server
+            .rotate_refresh_token(&session("u1"), "stale")
+            .unwrap();
+        let current = || {
+            Vault::unlock(&path, "pw")
+                .unwrap()
+                .microsoft()
+                .unwrap()
+                .unwrap()
+        };
+        assert_eq!(current().refresh_token, "refresh-secret-value");
+        let app_b = EntraApp {
+            client_id: "b".into(),
+            tenant: "t".into(),
+        };
+        let mut through_b = session("u2");
+        through_b.client_id = "b".into();
+        v.sign_in(app_b.clone(), through_b).unwrap();
+        server
+            .rotate_refresh_token(&session("u2"), "from-app-a")
+            .unwrap();
+        assert_eq!(current().refresh_token, "refresh-secret-value");
+        assert_eq!(v.entra_app().unwrap(), Some(app_b));
         v.set_style(Some(serde_json::json!({"accent": "#ff0000"})))
             .unwrap();
         assert_eq!(server.style().unwrap().unwrap()["accent"], "#ff0000");
