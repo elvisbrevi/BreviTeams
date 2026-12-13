@@ -89,7 +89,8 @@ vault. `breviteams setup` (or `breviteams login`) asks for it the first time:
 2. *API permissions → Add a permission → Microsoft Graph → Delegated permissions*:
    `User.Read User.ReadBasic.All Chat.ReadWrite ChannelMessage.Send Team.ReadBasic.All
    Channel.ReadBasic.All Files.ReadWrite.All offline_access`. To read and edit channels, also
-   `ChannelMessage.Read.All ChannelMessage.ReadWrite`, but only if an administrator will click
+   `ChannelMessage.Read.All ChannelMessage.ReadWrite` (searching messages needs the first one too),
+   but only if an administrator will click
    *Grant admin consent*: until then, nobody can sign in with the app.
 3. Copy the *Application (client) ID* and the *Directory (tenant) ID* from its Overview.
 
@@ -107,7 +108,7 @@ and agents see the new tools when they reconnect:
 |---|---|
 | `list_chats` | `Chat.Read`, `Chat.ReadWrite` |
 | `read_messages`, `download_attachment` | `Chat.Read`, `Chat.ReadWrite`, `ChannelMessage.Read.All` (channels) |
-| `search_messages` | `ChannelMessage.Read.All` (Microsoft Search requires it, with `Chat.Read`) |
+| `search_messages` | `ChannelMessage.Read.All` **and** `Chat.Read` or `Chat.ReadWrite` |
 | `send_message`, `react` | `ChatMessage.Send`, `Chat.ReadWrite`, `ChannelMessage.Send` (channels) |
 | `edit_message`, `delete_message` | `Chat.ReadWrite`, `ChannelMessage.ReadWrite` (channels) |
 | `list_teams` | `Team.ReadBasic.All` |

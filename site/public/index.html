@@ -70,7 +70,7 @@
   .vs td:nth-child(2) { color: var(--muted); }
   .vs th:nth-child(3) { color: var(--accent); }
   .note { color: var(--muted); font-size: 15px; margin: 16px 0 0; }
-  @media (max-width: 720px) {
+  @media (max-width: 720px) { nav a:not(.gh) { display: none; }
     .vs tr:first-child { display: none; }
     .vs tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }
     .vs td { display: block; border: 0; padding: 3px 0; }
@@ -78,7 +78,6 @@
     .vs td:nth-child(2)::before { content: "Microsoft 365 connector: "; font-weight: 600; }
     .vs td:nth-child(3)::before { content: "BreviTeams: "; font-weight: 600; color: var(--accent); }
   }
-  @media (max-width: 720px) { nav a:not(.gh) { display: none; } }
   footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 </style>
 </head>
@@ -143,7 +142,7 @@ claude mcp add --scope user --transport http breviteams \
     <h2>Why BreviTeams</h2>
     <p class="sub">The messages you'd write yourself, written for you, and only when you ask.</p>
     <div class="grid">
-      <div class="feat"><b>Reads only when you ask</b><p>No bot answering on its own. Your agent lists, reads and searches your chats on request.</p></div>
+      <div class="feat"><b>Reads only when you ask</b><p>No bot answering on its own. Your agent lists and reads your chats on request (and searches them, with the permission for it).</p></div>
       <div class="feat"><b>Messages that look good</b><p>Markdown turned into a styled card, raw HTML, or any Adaptive Card: tables, FactSets, buttons.</p></div>
       <div class="feat"><b>Files, images and mentions</b><p>Attachments shared with the chat, inline images, @mentions, quotes and reactions.</p></div>
       <div class="feat"><b>Your own Entra app</b><p>No shared app or third party in between. It asks only for the permissions your app already has.</p></div>
@@ -174,7 +173,7 @@ claude mcp add --scope user --transport http breviteams \
     <div class="scroll"><table>
       <tr><th>Feature</th><th>Needs any of</th></tr>
       <tr><td>List and read chats</td><td><code>Chat.Read</code> <code>Chat.ReadWrite</code></td></tr>
-      <tr><td>Search all your messages</td><td><code>ChannelMessage.Read.All</code> (admin consent), with <code>Chat.Read</code></td></tr>
+      <tr><td>Search all your messages</td><td><code>ChannelMessage.Read.All</code> (admin consent) <b>and</b> <code>Chat.Read</code> or <code>Chat.ReadWrite</code></td></tr>
       <tr><td>Send cards, images and reactions</td><td><code>ChatMessage.Send</code> <code>Chat.ReadWrite</code> <code>ChannelMessage.Send</code> (channels)</td></tr>
       <tr><td>Mention chat members</td><td>the above, plus <code>Chat.Read</code> or <code>Chat.ReadWrite</code></td></tr>
       <tr><td>Edit and delete your messages</td><td><code>Chat.ReadWrite</code></td></tr>
