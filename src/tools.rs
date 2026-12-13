@@ -91,7 +91,9 @@ fn content_props() -> Value {
 }
 
 /// The tools this token may use.
-pub fn definitions(can_write: bool) -> Vec<Value> {
+/// The tools a token may use (`can_write`) and the signed-in app's permissions allow (`granted`,
+/// Microsoft's `scope` answer; empty when unknown, which allows them all).
+pub fn definitions(can_write: bool, granted: &str) -> Vec<Value> {
     let ro = json!({"readOnlyHint": true});
     let mut t = vec![
         json!({"name": "whoami", "title": "Who am I",
@@ -198,7 +200,42 @@ attention), icon, emoji, band_height (0 or 24-160), stripe_width (2-16), text_si
             "description": "Shows the default style of Markdown messages.",
             "inputSchema": {"type": "object", "properties": {}}, "annotations": ro}));
     }
+    t.retain(|t| allowed(t["name"].as_str().unwrap_or_default(), granted));
     t
+}
+
+/// The delegated permissions a tool needs, any of them; none for the ones that only use the
+/// vault or the user's own profile. Sub-features with more needs (files, channels, starting
+/// chats) fail at call time with Microsoft's refusal and the granted permissions.
+/// shortcut: lists the usual permissions; a broader one not listed (Directory.*, Group.*)
+/// hides the tool, so add it here if an app relies on it.
+fn needs(tool: &str) -> &'static [&'static str] {
+    const READ: &[&str] = &["Chat.Read", "Chat.ReadWrite", "ChannelMessage.Read.All"];
+    const SEND: &[&str] = &["ChatMessage.Send", "Chat.ReadWrite", "ChannelMessage.Send"];
+    match tool {
+        "list_chats" => &["Chat.Read", "Chat.ReadWrite"],
+        "read_messages" | "search_messages" | "download_attachment" => READ,
+        "list_teams" => &["Team.ReadBasic.All"],
+        "find_people" => &["User.ReadBasic.All", "User.Read.All"],
+        "send_message" | "react" => SEND,
+        "edit_message" | "delete_message" => &["Chat.ReadWrite", "ChannelMessage.ReadWrite"],
+        _ => &[],
+    }
+}
+
+/// Whether `granted` (space-separated, maybe as `https://graph.microsoft.com/Chat.Read`)
+/// allows `tool`.
+pub fn allowed(tool: &str, granted: &str) -> bool {
+    let granted: Vec<String> = granted
+        .split_whitespace()
+        .map(|s| s.rsplit('/').next().unwrap_or(s).to_ascii_lowercase())
+        .collect();
+    let needs = needs(tool);
+    granted.is_empty()
+        || needs.is_empty()
+        || needs
+            .iter()
+            .any(|n| granted.contains(&n.to_ascii_lowercase()))
 }
 
 /// Runs tool `name`.
@@ -211,6 +248,32 @@ pub fn call(graph: &Graph, name: &str, args: &Value, cx: Context) -> Result<Outp
     if writes && !cx.can_write {
         return Err(Error::Invalid("this token is read-only".into()));
     }
+    let granted = graph.session().map(|s| s.scopes).unwrap_or_default();
+    if !allowed(name, &granted) {
+        return Err(Error::Invalid(format!(
+            "{name} needs one of these Microsoft Graph permissions, which your Entra app doesn't \
+             have: {}. Add one to the app registration (with its consent) and run \
+             `breviteams login` again",
+            needs(name).join(", ")
+        )));
+    }
+    run(graph, name, args, cx).map_err(|e| match e {
+        Error::Graph {
+            status: 403,
+            path,
+            message,
+        } => Error::Graph {
+            status: 403,
+            path,
+            message: format!(
+                "{message} (your Entra app may lack the permission for this; it has: {granted})"
+            ),
+        },
+        e => e,
+    })
+}
+
+fn run(graph: &Graph, name: &str, args: &Value, cx: Context) -> Result<Output> {
     Ok(match name {
         "whoami" => whoami(graph)?.into(),
         "list_chats" => list_chats(graph, args)?.into(),
@@ -325,8 +388,7 @@ fn whoami(graph: &Graph) -> Result<Value> {
     )?;
     Ok(
         json!({"name": me["displayName"], "email": me["mail"], "upn": me["userPrincipalName"],
-        "job_title": me["jobTitle"], "id": me["id"], "tenant": s.tenant, "permissions": s.scopes,
-        "channel_reading": s.scopes.contains("ChannelMessage.Read.All")}),
+        "job_title": me["jobTitle"], "id": me["id"], "tenant": s.tenant, "permissions": s.scopes}),
     )
 }
 
@@ -544,7 +606,7 @@ fn read_messages(graph: &Graph, args: &Value) -> Result<Value> {
             ));
         }
     }
-    let mut messages = graph::collect(graph, &path, max).map_err(channel_hint)?;
+    let mut messages = graph::collect(graph, &path, max)?;
     if let Some(since) = text(args, "since") {
         messages.retain(|m| m["lastModifiedDateTime"].as_str().unwrap_or_default() > since);
     }
@@ -559,25 +621,6 @@ fn read_messages(graph: &Graph, args: &Value) -> Result<Value> {
     let names = chat_names(graph, &place);
     let out: Vec<Value> = messages.iter().map(|m| summarize(m, &names)).collect();
     Ok(json!({"count": out.len(), "messages": out}))
-}
-
-/// Explains the refusals that come from a permission only an admin can grant.
-fn channel_hint(e: Error) -> Error {
-    match e {
-        Error::Graph {
-            status: 403,
-            path,
-            message,
-        } if path.starts_with("teams/") => Error::Graph {
-            status: 403,
-            path,
-            message: format!(
-                "{message} (reading channels, and editing or deleting there, needs permissions a \
-                 tenant admin must approve: sign in with `breviteams login --channels`)"
-            ),
-        },
-        e => e,
-    }
 }
 
 fn search(graph: &Graph, args: &Value) -> Result<Value> {
@@ -663,7 +706,7 @@ fn download(graph: &Graph, args: &Value) -> Result<Output> {
     let place = Place::from(args)?;
     let path = place.message(need(args, "message")?, text(args, "reply"))?;
     let wanted = need(args, "attachment")?;
-    let m = graph.call("GET", &path, None).map_err(channel_hint)?;
+    let m = graph.call("GET", &path, None)?;
     let attachment = m["attachments"]
         .as_array()
         .into_iter()
@@ -1207,9 +1250,7 @@ fn edit(graph: &Graph, args: &Value, cx: Context) -> Result<Value> {
     let place = Place::from(args)?;
     let path = place.message(need(args, "message")?, text(args, "reply"))?;
     let msg = compose(graph, &place, args, cx, false)?;
-    graph
-        .call("PATCH", &path, Some(msg))
-        .map_err(channel_hint)?;
+    graph.call("PATCH", &path, Some(msg))?;
     Ok(json!({"ok": true}))
 }
 
@@ -1221,9 +1262,7 @@ fn delete(graph: &Graph, args: &Value) -> Result<Value> {
     } else {
         "softDelete"
     };
-    graph
-        .call("POST", &format!("{path}/{action}"), None)
-        .map_err(channel_hint)?;
+    graph.call("POST", &format!("{path}/{action}"), None)?;
     Ok(json!({"ok": true}))
 }
 
@@ -1374,9 +1413,33 @@ mod tests {
 
     #[test]
     fn write_tools_need_a_write_token() {
-        assert_eq!(definitions(false).len(), 8);
-        assert_eq!(definitions(true).len(), 12);
-        for t in definitions(true) {
+        assert_eq!(definitions(false, "").len(), 8);
+        assert_eq!(definitions(true, "").len(), 12);
+        // Kuroko's permissions: reading and sending in chats, no teams, people or editing.
+        let kuroko = "User.Read Chat.Read ChatMessage.Send profile openid email";
+        let names: Vec<String> = definitions(true, kuroko)
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "whoami",
+                "list_chats",
+                "read_messages",
+                "search_messages",
+                "download_attachment",
+                "send_message",
+                "react",
+                "message_style"
+            ]
+        );
+        assert!(allowed(
+            "edit_message",
+            "https://graph.microsoft.com/Chat.ReadWrite"
+        ));
+        assert!(!allowed("find_people", kuroko));
+        for t in definitions(true, "") {
             assert!(t["inputSchema"]["type"] == "object", "{}", t["name"]);
         }
     }

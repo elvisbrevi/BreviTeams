@@ -102,7 +102,11 @@ impl McpHandler {
             }
             "ping" => rpc_result(&id, json!({})),
             "tools/list" => {
-                rpc_result(&id, json!({"tools": tools::definitions(scope.can_write())}))
+                let granted = self.graph.session().map(|s| s.scopes).unwrap_or_default();
+                rpc_result(
+                    &id,
+                    json!({"tools": tools::definitions(scope.can_write(), &granted)}),
+                )
             }
             "tools/call" => {
                 let name = params

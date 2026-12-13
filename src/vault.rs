@@ -381,9 +381,15 @@ impl Vault {
         })
     }
 
-    /// Stores the refresh token Microsoft rotated for `used`, unless the session changed
-    /// meanwhile (another sign-in, maybe with another app).
-    pub fn rotate_refresh_token(&mut self, used: &MsSession, refresh_token: &str) -> Result<()> {
+    /// Stores the refresh token Microsoft rotated for `used`, and the permissions it now
+    /// grants (an admin may have added some), unless the session changed meanwhile (another
+    /// sign-in, maybe with another app).
+    pub fn rotate_refresh_token(
+        &mut self,
+        used: &MsSession,
+        refresh_token: &str,
+        scopes: &str,
+    ) -> Result<()> {
         self.mutate(|d| {
             let same = |m: &&mut MsSession| {
                 m.user_id == used.user_id
@@ -392,6 +398,9 @@ impl Vault {
             };
             if let Some(m) = d.microsoft.as_mut().filter(same) {
                 m.refresh_token = refresh_token.to_string();
+                if !scopes.trim().is_empty() {
+                    m.scopes = scopes.to_string();
+                }
             }
             Ok(())
         })
@@ -519,14 +528,16 @@ mod tests {
         // Another handle (the server) sees it and rotates the refresh token.
         let mut server = Vault::unlock(&path, "pw").unwrap();
         server
-            .rotate_refresh_token(&session("u1"), "rotated")
+            .rotate_refresh_token(&session("u1"), "rotated", "Chat.Read ChatMessage.Send")
             .unwrap();
-        assert_eq!(v.microsoft().unwrap().unwrap().refresh_token, "rotated");
+        let rotated = v.microsoft().unwrap().unwrap();
+        assert_eq!(rotated.refresh_token, "rotated");
+        assert_eq!(rotated.scopes, "Chat.Read ChatMessage.Send");
         // A rotation for a session that's no longer the signed-in one is dropped: another
         // account, or the same account through another app.
         v.set_microsoft(Some(session("u2"))).unwrap();
         server
-            .rotate_refresh_token(&session("u1"), "stale")
+            .rotate_refresh_token(&session("u1"), "stale", "")
             .unwrap();
         let current = || {
             Vault::unlock(&path, "pw")
@@ -544,7 +555,7 @@ mod tests {
         through_b.client_id = "b".into();
         v.sign_in(app_b.clone(), through_b).unwrap();
         server
-            .rotate_refresh_token(&session("u2"), "from-app-a")
+            .rotate_refresh_token(&session("u2"), "from-app-a", "")
             .unwrap();
         assert_eq!(current().refresh_token, "refresh-secret-value");
         assert_eq!(v.entra_app().unwrap(), Some(app_b));
