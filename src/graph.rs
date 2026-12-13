@@ -13,13 +13,9 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use crate::error::{Error, Result};
-use crate::model::MsSession;
+use crate::model::{EntraApp, MsSession};
 use crate::vault::Vault;
 
-/// BreviTeams' public Entra application (multi-tenant, no secret). `--client-id` uses another.
-pub const CLIENT_ID: &str = "00000000-0000-0000-0000-000000000000";
-/// Any work or school account; `--tenant` narrows it to one directory.
-pub const TENANT: &str = "organizations";
 /// Delegated permissions any user can consent to.
 pub const SCOPES: &str = "offline_access User.Read User.ReadBasic.All Chat.ReadWrite \
 ChannelMessage.Send Team.ReadBasic.All Channel.ReadBasic.All Files.ReadWrite.All";
@@ -61,20 +57,15 @@ pub struct Login {
 }
 
 impl Login {
-    /// A sign-in to BreviTeams' app (or `client_id`'s), with the channel permissions that
-    /// need an admin's consent if `channels`.
-    pub fn start(client_id: Option<&str>, tenant: Option<&str>, channels: bool) -> Self {
+    /// A sign-in with the owner's Entra app, with the channel permissions that need an
+    /// admin's consent if `channels`.
+    pub fn start(app: &EntraApp, channels: bool) -> Self {
         let scopes = if channels {
             format!("{SCOPES} {CHANNEL_SCOPES}")
         } else {
             SCOPES.to_string()
         };
-        Self::new(
-            client_id.unwrap_or(CLIENT_ID),
-            tenant.unwrap_or(TENANT),
-            &scopes,
-            LOGIN_PORT,
-        )
+        Self::new(&app.client_id, &app.tenant, &scopes, LOGIN_PORT)
     }
 
     pub fn new(client_id: &str, tenant: &str, scopes: &str, port: u16) -> Self {

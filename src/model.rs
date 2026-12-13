@@ -1,6 +1,53 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+/// The Entra app registration this installation signs in with: the owner's own, in their
+/// tenant, so no shared app or third party sits between them and Microsoft.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EntraApp {
+    /// Application (client) id.
+    pub client_id: String,
+    /// Directory (tenant) id or domain; `organizations` for a multi-tenant app.
+    pub tenant: String,
+}
+
+impl EntraApp {
+    /// Checks the ids before they go into Microsoft's sign-in URLs.
+    pub fn new(client_id: &str, tenant: &str) -> crate::Result<Self> {
+        let (client_id, tenant) = (client_id.trim(), tenant.trim());
+        if !is_guid(client_id) {
+            return Err(crate::Error::Invalid(
+                "the application (client) id is a GUID like 11111111-2222-3333-4444-555555555555"
+                    .into(),
+            ));
+        }
+        let domain = tenant.contains('.')
+            && tenant.len() <= 253
+            && tenant
+                .split('.')
+                .all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+        if !(is_guid(tenant) || domain || matches!(tenant, "organizations" | "common")) {
+            return Err(crate::Error::Invalid(
+                "the tenant is the directory (tenant) id, a domain like contoso.com, or \
+                 `organizations`"
+                    .into(),
+            ));
+        }
+        Ok(Self {
+            client_id: client_id.to_ascii_lowercase(),
+            tenant: tenant.to_ascii_lowercase(),
+        })
+    }
+}
+
+fn is_guid(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('-').collect();
+    parts.iter().map(|p| p.len()).eq([8, 4, 4, 4, 12])
+        && parts
+            .iter()
+            .all(|p| p.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
 /// The Microsoft account BreviTeams acts as (delegated, never an app identity).
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct MsSession {
@@ -9,7 +56,7 @@ pub struct MsSession {
     /// The tenant the sign-in went to (`organizations` or a tenant id).
     pub tenant: String,
     pub refresh_token: String,
-    /// The account's Entra object id; every Graph call checks `/me` against it.
+    /// The account's Entra object id.
     pub user_id: String,
     pub name: String,
     pub upn: String,
@@ -97,6 +144,8 @@ pub struct VaultData {
     #[serde(default)]
     pub tokens: Vec<TokenRecord>,
     #[serde(default)]
+    pub entra: Option<EntraApp>,
+    #[serde(default)]
     pub microsoft: Option<MsSession>,
     /// Default style of the cards built from Markdown (see `card::Style`).
     #[serde(default)]
@@ -111,4 +160,37 @@ pub struct VaultData {
     /// same connection command can always be shown.
     #[serde(default)]
     pub server_token: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entra_ids_are_checked() {
+        let id = "11111111-2222-3333-4444-55555555555A";
+        let app = EntraApp::new(id, " Contoso.onmicrosoft.com ").unwrap();
+        assert_eq!(app.client_id, id.to_ascii_lowercase());
+        assert_eq!(app.tenant, "contoso.onmicrosoft.com");
+        assert!(EntraApp::new(id, id).is_ok());
+        assert!(EntraApp::new(id, "organizations").is_ok());
+        for tenant in [
+            "",
+            "contoso",
+            "a/b.com",
+            "evil.com/x",
+            "x..com",
+            "con toso.com",
+        ] {
+            assert!(EntraApp::new(id, tenant).is_err(), "{tenant}");
+        }
+        for client in [
+            "",
+            "abc",
+            "11111111-2222-3333-4444-5555555555",
+            "1111111g-2222-3333-4444-555555555555",
+        ] {
+            assert!(EntraApp::new(client, "organizations").is_err(), "{client}");
+        }
+    }
 }

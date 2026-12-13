@@ -347,6 +347,18 @@ impl Vault {
 
     // ----- Account and administration -------------------------------------
 
+    /// The Entra app registration this installation signs in with.
+    pub fn entra_app(&mut self) -> Result<Option<EntraApp>> {
+        self.read(|d| d.entra.clone())
+    }
+
+    pub fn set_entra_app(&mut self, app: EntraApp) -> Result<()> {
+        self.mutate(|d| {
+            d.entra = Some(app);
+            Ok(())
+        })
+    }
+
     /// The signed-in Microsoft account, if any.
     pub fn microsoft(&mut self) -> Result<Option<MsSession>> {
         self.read(|d| d.microsoft.clone())

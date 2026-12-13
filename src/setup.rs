@@ -273,6 +273,59 @@ fn cloudflare_login() -> Result<Zeroizing<String>> {
     Ok(login.finish(&redirect)?)
 }
 
+/// How to register the Entra app BreviTeams signs in with.
+const ENTRA_HELP: &str =
+    "BreviTeams signs in with your own Entra app registration (free, a few clicks):
+
+  1. https://entra.microsoft.com → Identity → Applications → App registrations →
+     New registration. Name: BreviTeams. Account types: this organizational directory only.
+     Redirect URI: \"Public client/native (mobile & desktop)\" → http://localhost
+  2. API permissions → Add a permission → Microsoft Graph → Delegated permissions:
+     User.Read User.ReadBasic.All Chat.ReadWrite ChannelMessage.Send Team.ReadBasic.All
+     Channel.ReadBasic.All Files.ReadWrite.All offline_access
+     (and ChannelMessage.Read.All ChannelMessage.ReadWrite to read and edit channels; those
+     need \"Grant admin consent\" by an administrator).
+  3. Copy the Application (client) ID and the Directory (tenant) ID from its Overview.
+";
+
+/// The Entra app to sign in with: the one given (each id falls back to the saved one), the
+/// saved one, or asked for with instructions. Not saved here: only after a sign-in works.
+pub fn entra_app(
+    vault: &mut Vault,
+    client_id: Option<&str>,
+    tenant: Option<&str>,
+) -> Result<breviteams::EntraApp> {
+    let saved = vault.entra_app()?;
+    let pick = |given: Option<&str>, saved: Option<&String>| {
+        given.map(str::to_string).or_else(|| saved.cloned())
+    };
+    let client = pick(client_id, saved.as_ref().map(|a| &a.client_id));
+    let tenant_id = pick(tenant, saved.as_ref().map(|a| &a.tenant));
+    if let (Some(c), Some(t)) = (&client, &tenant_id) {
+        return Ok(breviteams::EntraApp::new(c, t)?);
+    }
+    if !std::io::stdin().is_terminal() {
+        bail!(
+            "no Entra app configured; pass --client-id and --tenant (see `breviteams login --help`)"
+        );
+    }
+    eprintln!("{ENTRA_HELP}");
+    loop {
+        let c = match &client {
+            Some(c) => c.clone(),
+            None => ask("Application (client) ID", None)?,
+        };
+        let t = match &tenant_id {
+            Some(t) => t.clone(),
+            None => ask("Directory (tenant) ID", None)?,
+        };
+        match breviteams::EntraApp::new(&c, &t) {
+            Ok(app) => return Ok(app),
+            Err(e) => eprintln!("  {e}"),
+        }
+    }
+}
+
 /// Signs in to Microsoft in a browser, on this machine or any other: the browser comes back
 /// to `localhost`, so on a server the user pastes the address it ended on.
 pub fn microsoft_login(login: &breviteams::graph::Login) -> Result<breviteams::MsSession> {
@@ -479,8 +532,10 @@ pub fn run(args: SetupArgs, path: &Path, j: bool) -> Result<()> {
             eprintln!("  • Skipped (no terminal); run `breviteams login` later")
         }
         _ => {
-            let session = microsoft_login(&breviteams::graph::Login::start(None, None, false))?;
+            let app = entra_app(&mut vault, None, None)?;
+            let session = microsoft_login(&breviteams::graph::Login::start(&app, false))?;
             eprintln!("  • Signed in as {} ({})", session.name, session.upn);
+            vault.set_entra_app(app)?;
             vault.set_microsoft(Some(session))?;
         }
     }

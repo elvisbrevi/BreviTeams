@@ -36,12 +36,13 @@ struct Cli {
 enum Cmd {
     /// Create a new vault.
     Init,
-    /// Sign in to Microsoft (Teams) in a browser, on this machine or any other.
+    /// Sign in to Microsoft (Teams) in a browser, on this machine or any other, with your own
+    /// Entra app registration (asked for the first time, then kept in the vault).
     Login {
-        /// Entra application (client) id; defaults to BreviTeams' public multi-tenant app.
+        /// Application (client) id of your Entra app registration.
         #[arg(long, env = "BREVITEAMS_CLIENT_ID")]
         client_id: Option<String>,
-        /// Tenant id or domain, for an app that's only in your tenant (default: organizations).
+        /// Directory (tenant) id of your Entra app registration.
         #[arg(long, env = "BREVITEAMS_TENANT")]
         tenant: Option<String>,
         /// Also ask for the channel permissions that need a Microsoft 365 admin's consent
@@ -228,10 +229,10 @@ fn run() -> Result<()> {
             channels,
         } => {
             let mut v = open()?;
-            let login =
-                breviteams::graph::Login::start(client_id.as_deref(), tenant.as_deref(), channels);
-            let session = setup::microsoft_login(&login)?;
+            let app = setup::entra_app(&mut v, client_id.as_deref(), tenant.as_deref())?;
+            let session = setup::microsoft_login(&breviteams::graph::Login::start(&app, channels))?;
             let shown = json!({"ok": true, "name": session.name, "upn": session.upn, "scopes": session.scopes});
+            v.set_entra_app(app)?;
             v.set_microsoft(Some(session))?;
             if j {
                 print_json(&shown);
@@ -258,10 +259,15 @@ fn run() -> Result<()> {
             let account = v.microsoft()?.map(
                 |m| json!({"name": m.name, "upn": m.upn, "tenant": m.tenant, "scopes": m.scopes}),
             );
+            let app = v.entra_app()?;
             let server = breviteams::daemon::running();
             if j {
-                print_json(&json!({"microsoft": account, "server": server}));
+                print_json(&json!({"entra_app": app, "microsoft": account, "server": server}));
             } else {
+                match &app {
+                    Some(a) => println!("Entra app: {} (tenant {})", a.client_id, a.tenant),
+                    None => println!("Entra app: not configured (`breviteams login`)"),
+                }
                 match account {
                     Some(a) => println!(
                         "Microsoft: {} ({})\nScopes: {}",
