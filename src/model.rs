@@ -1,15 +1,60 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+/// The Entra app registration this installation signs in with: the owner's own, in their
+/// tenant, so no shared app or third party sits between them and Microsoft.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EntraApp {
+    /// Application (client) id.
+    pub client_id: String,
+    /// Directory (tenant) id or domain; `organizations` for a multi-tenant app.
+    pub tenant: String,
+}
+
+impl EntraApp {
+    /// Checks the ids before they go into Microsoft's sign-in URLs, and normalizes them.
+    pub fn new(client_id: &str, tenant: &str) -> crate::Result<Self> {
+        let guid = |s: &str| {
+            uuid::Uuid::parse_str(s.trim())
+                .ok()
+                .map(|u| u.hyphenated().to_string())
+        };
+        let Some(client_id) = guid(client_id) else {
+            return Err(crate::Error::Invalid(
+                "the application (client) id is a GUID like 11111111-2222-3333-4444-555555555555"
+                    .into(),
+            ));
+        };
+        if let Some(tenant) = guid(tenant) {
+            return Ok(Self { client_id, tenant });
+        }
+        let tenant = tenant.trim().to_ascii_lowercase();
+        let domain = tenant.contains('.')
+            && tenant.len() <= 253
+            && tenant
+                .split('.')
+                .all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+        // `organizations` and `common` only work for apps registered as multi-tenant.
+        if !(domain || matches!(tenant.as_str(), "organizations" | "common")) {
+            return Err(crate::Error::Invalid(
+                "the tenant is the directory (tenant) id, a GUID like the client id, or your \
+                 domain like contoso.com"
+                    .into(),
+            ));
+        }
+        Ok(Self { client_id, tenant })
+    }
+}
+
 /// The Microsoft account BreviTeams acts as (delegated, never an app identity).
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct MsSession {
     /// The Entra application the token was issued to.
     pub client_id: String,
-    /// The tenant the sign-in went to (`organizations` or a tenant id).
+    /// The tenant the sign-in went to (see [`EntraApp::tenant`]).
     pub tenant: String,
     pub refresh_token: String,
-    /// The account's Entra object id; every Graph call checks `/me` against it.
+    /// The account's Entra object id.
     pub user_id: String,
     pub name: String,
     pub upn: String,
@@ -97,6 +142,8 @@ pub struct VaultData {
     #[serde(default)]
     pub tokens: Vec<TokenRecord>,
     #[serde(default)]
+    pub entra: Option<EntraApp>,
+    #[serde(default)]
     pub microsoft: Option<MsSession>,
     /// Default style of the cards built from Markdown (see `card::Style`).
     #[serde(default)]
@@ -111,4 +158,46 @@ pub struct VaultData {
     /// same connection command can always be shown.
     #[serde(default)]
     pub server_token: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entra_ids_are_checked() {
+        let id = "11111111-2222-3333-4444-55555555555A";
+        let app = EntraApp::new(id, " Contoso.onmicrosoft.com ").unwrap();
+        assert_eq!(app.client_id, id.to_ascii_lowercase());
+        assert_eq!(app.tenant, "contoso.onmicrosoft.com");
+        assert_eq!(
+            EntraApp::new(id, id).unwrap().tenant,
+            id.to_ascii_lowercase()
+        );
+        assert_eq!(
+            EntraApp::new(id, "Organizations").unwrap().tenant,
+            "organizations"
+        );
+        // Forms users paste from other tools are normalized.
+        let braced = EntraApp::new("{11111111-2222-3333-4444-55555555555a}", "contoso.com");
+        assert_eq!(braced.unwrap().client_id, id.to_ascii_lowercase());
+        for tenant in [
+            "",
+            "contoso",
+            "a/b.com",
+            "evil.com/x",
+            "x..com",
+            "con toso.com",
+        ] {
+            assert!(EntraApp::new(id, tenant).is_err(), "{tenant}");
+        }
+        for client in [
+            "",
+            "abc",
+            "11111111-2222-3333-4444-5555555555",
+            "1111111g-2222-3333-4444-555555555555",
+        ] {
+            assert!(EntraApp::new(client, "organizations").is_err(), "{client}");
+        }
+    }
 }

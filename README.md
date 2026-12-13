@@ -14,7 +14,7 @@ On your server:
 
 ```bash
 cargo install --locked breviteams
-breviteams setup       # encrypted vault + Microsoft sign-in + (optional) fixed URL on Cloudflare
+breviteams setup       # encrypted vault + your Entra app + Microsoft sign-in + (optional) fixed URL
 breviteams server on   # starts the MCP server and gives you the command for your agents
 ```
 
@@ -70,30 +70,38 @@ Read-only tokens get the first seven and can view the style, not change it.
 Agents send files as base64 (`data`). `breviteams mcp` and `breviteams run`, on the server
 itself, also accept a `path`.
 
-## Microsoft permissions
+## Your Entra app
 
-`breviteams login` (also run by `setup`) signs you in with delegated permissions: BreviTeams can
-see and do only what you can in Teams, as you. By default it asks for permissions that don't
-need an administrator:
+BreviTeams has no shared app and no third party between you and Microsoft: each installation
+signs in with **its own Entra app registration**, in your tenant, kept encrypted in the server's
+vault. `breviteams setup` (or `breviteams login`) asks for it the first time:
 
-`User.Read User.ReadBasic.All Chat.ReadWrite ChannelMessage.Send Team.ReadBasic.All
-Channel.ReadBasic.All Files.ReadWrite.All offline_access`
+1. In <https://entra.microsoft.com>: *Identity → Applications → App registrations → New
+   registration*. Name: `BreviTeams`. Account types: *this organizational directory only*.
+   Redirect URI: *Public client/native (mobile & desktop)* → `http://localhost`.
+2. *API permissions → Add a permission → Microsoft Graph → Delegated permissions*:
+   `User.Read User.ReadBasic.All Chat.ReadWrite ChannelMessage.Send Team.ReadBasic.All
+   Channel.ReadBasic.All Files.ReadWrite.All offline_access`. To read and edit channels, also
+   `ChannelMessage.Read.All ChannelMessage.ReadWrite`, then an administrator clicks *Grant admin
+   consent*.
+3. Copy the *Application (client) ID* and the *Directory (tenant) ID* from its Overview.
 
-That covers every chat feature, plus listing channels and posting, replying and reacting in
-them. **Reading, editing and deleting channel messages** need `ChannelMessage.Read.All` and
-`ChannelMessage.ReadWrite`, which a Microsoft 365 administrator must approve:
+```bash
+breviteams login --client-id <application-id> --tenant <tenant-id>   # or let it ask you
+```
+
+The permissions are delegated: BreviTeams sees and does only what you can in Teams, as you.
+The ones above don't need an administrator (unless your organization requires one for every
+app) and cover every chat feature, plus listing channels and posting, replying and reacting in
+them. **Reading, editing and deleting channel messages** need the two channel permissions of
+step 2, with an administrator's consent; then sign in asking for them:
 
 ```bash
 breviteams login --channels
 ```
 
-If your organization only allows apps it approved, use an app registered in your own tenant:
-register a *Mobile and desktop* app with the redirect URI `http://localhost`, allow public
-client flows, add the permissions above and run
-`breviteams login --client-id <id> --tenant <tenant-id>`.
-
-Sign out with `breviteams logout`. Microsoft keeps the consent until you revoke it at
-<https://myapplications.microsoft.com>.
+`breviteams status` shows the app and the account; `breviteams login --client-id … --tenant …`
+(or `setup` with the same flags) switches to another app. Sign out with `breviteams logout`; Microsoft keeps the consent until you revoke it at <https://myapplications.microsoft.com>.
 
 ## Fixed URL
 
@@ -124,8 +132,8 @@ Local agents (same machine) can use `breviteams mcp` over stdio.
 
 ## Security
 
-- The Microsoft refresh token, the agent tokens (SHA-256 hashes only) and the Cloudflare tunnel
-  token live in one vault file encrypted with **XChaCha20-Poly1305**, under a key derived from
+- Your Entra app's ids, the Microsoft refresh token, the agent tokens (SHA-256 hashes only)
+  and the Cloudflare tunnel token live in one vault file encrypted with **XChaCha20-Poly1305**, under a key derived from
   your master password with **Argon2id**. It's written atomically with `0600` permissions.
 - Access tokens stay in memory and only go to `graph.microsoft.com`. Graph URLs from
   Microsoft's answers (paging links) are followed only on that host.

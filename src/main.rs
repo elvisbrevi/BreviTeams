@@ -36,13 +36,14 @@ struct Cli {
 enum Cmd {
     /// Create a new vault.
     Init,
-    /// Sign in to Microsoft (Teams) in a browser, on this machine or any other.
+    /// Sign in to Microsoft (Teams) in a browser, on this machine or any other, with your own
+    /// Entra app registration (asked for the first time, then kept in the vault).
     Login {
-        /// Entra application (client) id; defaults to BreviTeams' public multi-tenant app.
-        #[arg(long, env = "BREVITEAMS_CLIENT_ID")]
+        /// Application (client) id of your Entra app registration (with --tenant).
+        #[arg(long, env = "BREVITEAMS_CLIENT_ID", requires = "tenant")]
         client_id: Option<String>,
-        /// Tenant id or domain, for an app that's only in your tenant (default: organizations).
-        #[arg(long, env = "BREVITEAMS_TENANT")]
+        /// Directory (tenant) id of your Entra app registration (with --client-id).
+        #[arg(long, env = "BREVITEAMS_TENANT", requires = "client_id")]
         tenant: Option<String>,
         /// Also ask for the channel permissions that need a Microsoft 365 admin's consent
         /// (reading, editing and deleting channel messages).
@@ -228,11 +229,10 @@ fn run() -> Result<()> {
             channels,
         } => {
             let mut v = open()?;
-            let login =
-                breviteams::graph::Login::start(client_id.as_deref(), tenant.as_deref(), channels);
-            let session = setup::microsoft_login(&login)?;
+            let app = setup::entra_app(&mut v, client_id.zip(tenant))?;
+            let session = setup::microsoft_login(&breviteams::graph::Login::start(&app, channels))?;
             let shown = json!({"ok": true, "name": session.name, "upn": session.upn, "scopes": session.scopes});
-            v.set_microsoft(Some(session))?;
+            v.sign_in(app, session)?;
             if j {
                 print_json(&shown);
             } else {
@@ -258,10 +258,15 @@ fn run() -> Result<()> {
             let account = v.microsoft()?.map(
                 |m| json!({"name": m.name, "upn": m.upn, "tenant": m.tenant, "scopes": m.scopes}),
             );
+            let app = v.entra_app()?;
             let server = breviteams::daemon::running();
             if j {
-                print_json(&json!({"microsoft": account, "server": server}));
+                print_json(&json!({"entra_app": app, "microsoft": account, "server": server}));
             } else {
+                match &app {
+                    Some(a) => println!("Entra app: {} (tenant {})", a.client_id, a.tenant),
+                    None => println!("Entra app: not configured (`breviteams login`)"),
+                }
                 match account {
                     Some(a) => println!(
                         "Microsoft: {} ({})\nScopes: {}",

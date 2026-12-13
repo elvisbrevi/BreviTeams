@@ -31,6 +31,13 @@ pub struct SetupArgs {
     /// Only create the vault and sign in to Microsoft, without setting up Cloudflare.
     #[arg(long)]
     local_only: bool,
+    /// Application (client) id of your Entra app registration (with --tenant); changes the
+    /// saved one.
+    #[arg(long, env = "BREVITEAMS_CLIENT_ID", requires = "tenant")]
+    client_id: Option<String>,
+    /// Directory (tenant) id of your Entra app registration (with --client-id).
+    #[arg(long, env = "BREVITEAMS_TENANT", requires = "client_id")]
+    tenant: Option<String>,
     /// Local port of the MCP server.
     #[arg(long, default_value_t = 7879)]
     port: u16,
@@ -273,6 +280,49 @@ fn cloudflare_login() -> Result<Zeroizing<String>> {
     Ok(login.finish(&redirect)?)
 }
 
+/// How to register the Entra app BreviTeams signs in with.
+const ENTRA_HELP: &str =
+    "BreviTeams signs in with your own Entra app registration (free, a few clicks):
+
+  1. https://entra.microsoft.com → Identity → Applications → App registrations →
+     New registration. Name: BreviTeams. Account types: this organizational directory only.
+     Redirect URI: \"Public client/native (mobile & desktop)\" → http://localhost
+  2. API permissions → Add a permission → Microsoft Graph → Delegated permissions:
+     User.Read User.ReadBasic.All Chat.ReadWrite ChannelMessage.Send Team.ReadBasic.All
+     Channel.ReadBasic.All Files.ReadWrite.All offline_access
+     (and ChannelMessage.Read.All ChannelMessage.ReadWrite to read and edit channels; those
+     need \"Grant admin consent\" by an administrator).
+  3. Copy the Application (client) ID and the Directory (tenant) ID from its Overview.
+";
+
+/// The Entra app to sign in with: `given` (client id, tenant), the saved one, or asked for
+/// with instructions. Not saved here: only with a sign-in that worked.
+pub fn entra_app(
+    vault: &mut Vault,
+    given: Option<(String, String)>,
+) -> Result<breviteams::EntraApp> {
+    if let Some((client_id, tenant)) = given {
+        return Ok(breviteams::EntraApp::new(&client_id, &tenant)?);
+    }
+    if let Some(app) = vault.entra_app()? {
+        return Ok(app);
+    }
+    if !std::io::stdin().is_terminal() {
+        bail!(
+            "no Entra app configured; pass --client-id and --tenant (see `breviteams login --help`)"
+        );
+    }
+    eprintln!("{ENTRA_HELP}");
+    loop {
+        let client_id = ask("Application (client) ID", None)?;
+        let tenant = ask("Directory (tenant) ID", None)?;
+        match breviteams::EntraApp::new(&client_id, &tenant) {
+            Ok(app) => return Ok(app),
+            Err(e) => eprintln!("  {e}"),
+        }
+    }
+}
+
 /// Signs in to Microsoft in a browser, on this machine or any other: the browser comes back
 /// to `localhost`, so on a server the user pastes the address it ended on.
 pub fn microsoft_login(login: &breviteams::graph::Login) -> Result<breviteams::MsSession> {
@@ -468,20 +518,26 @@ pub fn run(args: SetupArgs, path: &Path, j: bool) -> Result<()> {
 
     // 2. Microsoft
     step(2, total, "Sign in to Microsoft (Teams)");
+    let given = args.client_id.zip(args.tenant);
     match vault.microsoft()? {
         Some(m)
-            if !std::io::stdin().is_terminal()
-                || !crate::confirm(&format!("Signed in as {}. Sign in again?", m.upn))? =>
+            if given.is_none()
+                && (!std::io::stdin().is_terminal()
+                    || !crate::confirm(&format!("Signed in as {}. Sign in again?", m.upn))?) =>
         {
-            eprintln!("  • Keeping {}", m.upn)
+            eprintln!(
+                "  • Keeping {} (another Entra app: `breviteams setup --client-id … --tenant …`)",
+                m.upn
+            )
         }
         _ if !std::io::stdin().is_terminal() => {
             eprintln!("  • Skipped (no terminal); run `breviteams login` later")
         }
         _ => {
-            let session = microsoft_login(&breviteams::graph::Login::start(None, None, false))?;
+            let app = entra_app(&mut vault, given)?;
+            let session = microsoft_login(&breviteams::graph::Login::start(&app, false))?;
             eprintln!("  • Signed in as {} ({})", session.name, session.upn);
-            vault.set_microsoft(Some(session))?;
+            vault.sign_in(app, session)?;
         }
     }
     if args.local_only {
@@ -722,6 +778,41 @@ pub fn start_tunnel(cloud: &CloudSetup) -> Result<TunnelGuard> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_given_entra_app_beats_the_saved_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = Vault::init_with_kdf(
+            &dir.path().join("v.btv"),
+            "pw",
+            breviteams::crypto::KdfParams::new_insecure_for_tests(),
+        )
+        .unwrap();
+        let (a, b) = (
+            "11111111-1111-1111-1111-111111111111",
+            "22222222-2222-2222-2222-222222222222",
+        );
+        let given = |c: &str, t: &str| Some((c.to_string(), t.to_string()));
+        let app = entra_app(&mut v, given(a, "contoso.com")).unwrap();
+        assert_eq!(
+            (app.client_id.as_str(), app.tenant.as_str()),
+            (a, "contoso.com")
+        );
+        // An invalid pair fails at once instead of asking.
+        assert!(entra_app(&mut v, given(a, "contoso")).is_err());
+        let session = breviteams::MsSession {
+            client_id: a.into(),
+            tenant: "contoso.com".into(),
+            refresh_token: "r".into(),
+            user_id: "u".into(),
+            name: "Ana".into(),
+            upn: "ana@contoso.com".into(),
+            scopes: "Chat.ReadWrite".into(),
+        };
+        v.sign_in(app.clone(), session).unwrap();
+        assert_eq!(entra_app(&mut v, None).unwrap(), app);
+        assert_eq!(entra_app(&mut v, given(b, b)).unwrap().client_id, b);
+    }
 
     #[test]
     fn callback_page_fills_every_placeholder() {
