@@ -290,9 +290,9 @@ const ENTRA_HELP: &str =
   2. API permissions → Add a permission → Microsoft Graph → Delegated permissions:
      User.Read User.ReadBasic.All Chat.ReadWrite ChannelMessage.Send Team.ReadBasic.All
      Channel.ReadBasic.All Files.ReadWrite.All offline_access
-     (and ChannelMessage.Read.All ChannelMessage.ReadWrite to read and edit channels; those
-     need \"Grant admin consent\" by an administrator). BreviTeams uses exactly the
-     permissions the app has: with fewer, it offers fewer tools.
+     (and ChannelMessage.Read.All ChannelMessage.ReadWrite to read and edit channels, only if
+     an administrator will \"Grant admin consent\": until then nobody can sign in). BreviTeams
+     uses exactly the permissions the app has: with fewer, it offers fewer tools.
   3. Copy the Application (client) ID and the Directory (tenant) ID from its Overview.
 ";
 

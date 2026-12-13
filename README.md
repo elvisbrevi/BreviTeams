@@ -82,8 +82,8 @@ vault. `breviteams setup` (or `breviteams login`) asks for it the first time:
 2. *API permissions → Add a permission → Microsoft Graph → Delegated permissions*:
    `User.Read User.ReadBasic.All Chat.ReadWrite ChannelMessage.Send Team.ReadBasic.All
    Channel.ReadBasic.All Files.ReadWrite.All offline_access`. To read and edit channels, also
-   `ChannelMessage.Read.All ChannelMessage.ReadWrite`, then an administrator clicks *Grant admin
-   consent*.
+   `ChannelMessage.Read.All ChannelMessage.ReadWrite`, but only if an administrator will click
+   *Grant admin consent*: until then, nobody can sign in with the app.
 3. Copy the *Application (client) ID* and the *Directory (tenant) ID* from its Overview.
 
 ```bash
@@ -91,9 +91,10 @@ breviteams login --client-id <application-id> --tenant <tenant-id>   # or let it
 ```
 
 BreviTeams asks Microsoft for **the permissions your app registration has, nothing more**
-(`.default`), so signing in never asks you to approve anything new. They're delegated: it sees
-and does only what you can in Teams, as you. Agents only see the tools those permissions allow,
-and when an administrator grants more, the next token renewal picks them up:
+(`.default`), so it never asks you to approve more than the app already has. They're delegated:
+it sees and does only what you can in Teams, as you. Agents only see the tools those permissions
+allow; when an administrator grants more, the next token renewal (within the hour) picks them up
+and agents see the new tools when they reconnect:
 
 | Feature | Needs (any of) |
 |---|---|
