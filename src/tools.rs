@@ -204,12 +204,13 @@ attention), icon, emoji, band_height (0 or 24-160), stripe_width (2-16), text_si
     t
 }
 
-/// The delegated permissions a tool needs, any of them; none for the ones that only use the
-/// vault or the user's own profile. Sub-features with more needs (files, channels, starting
-/// chats) fail at call time with Microsoft's refusal and the granted permissions.
+/// The delegated permissions a tool needs: every group, each met by any one of its permissions;
+/// none for the ones that only use the vault or the user's own profile. Sub-features with more
+/// needs (files, channels, starting chats) fail at call time with Microsoft's refusal and the
+/// granted permissions.
 /// shortcut: lists the usual permissions; a broader one not listed (Directory.*, Group.*)
 /// hides the tool, so add it here if an app relies on it.
-fn needs(tool: &str) -> &'static [&'static str] {
+fn needs(tool: &str) -> &'static [&'static [&'static str]] {
     const READ: &[&str] = &[
         "ChatMessage.Read",
         "Chat.Read",
@@ -218,13 +219,17 @@ fn needs(tool: &str) -> &'static [&'static str] {
     ];
     const SEND: &[&str] = &["ChatMessage.Send", "Chat.ReadWrite", "ChannelMessage.Send"];
     match tool {
-        "list_chats" => &["Chat.Read", "Chat.ReadWrite"],
-        "read_messages" | "download_attachment" => READ,
-        "search_messages" => &READ[1..],
-        "list_teams" => &["Team.ReadBasic.All"],
-        "find_people" => &["User.ReadBasic.All", "User.Read.All"],
-        "send_message" | "react" => SEND,
-        "edit_message" | "delete_message" => &["Chat.ReadWrite", "ChannelMessage.ReadWrite"],
+        "list_chats" => &[&["Chat.Read", "Chat.ReadWrite"]],
+        "read_messages" | "download_attachment" => &[READ],
+        // Microsoft Search reads chats and channels at once and refuses without both.
+        "search_messages" => &[
+            &["ChannelMessage.Read.All"],
+            &["Chat.Read", "Chat.ReadWrite"],
+        ],
+        "list_teams" => &[&["Team.ReadBasic.All"]],
+        "find_people" => &[&["User.ReadBasic.All", "User.Read.All"]],
+        "send_message" | "react" => &[SEND],
+        "edit_message" | "delete_message" => &[&["Chat.ReadWrite", "ChannelMessage.ReadWrite"]],
         _ => &[],
     }
 }
@@ -232,14 +237,20 @@ fn needs(tool: &str) -> &'static [&'static str] {
 /// Whether `granted` (space-separated, maybe as `https://graph.microsoft.com/Chat.Read`)
 /// allows `tool`.
 pub fn allowed(tool: &str, granted: &str) -> bool {
-    let needs = needs(tool);
-    let mut granted = granted
-        .split_whitespace()
-        .map(|g| g.rsplit('/').next().unwrap_or(g))
-        .peekable();
-    granted.peek().is_none()
-        || needs.is_empty()
-        || granted.any(|g| needs.iter().any(|n| n.eq_ignore_ascii_case(g)))
+    granted.trim().is_empty() || missing(tool, granted).is_none()
+}
+
+/// The first group of permissions `tool` needs that `granted` doesn't meet.
+fn missing(tool: &str, granted: &str) -> Option<&'static [&'static str]> {
+    let has = |n: &str| {
+        granted
+            .split_whitespace()
+            .any(|g| g.rsplit('/').next().unwrap_or(g).eq_ignore_ascii_case(n))
+    };
+    needs(tool)
+        .iter()
+        .copied()
+        .find(|group| !group.iter().any(|n| has(n)))
 }
 
 /// Runs tool `name`.
@@ -259,7 +270,7 @@ pub fn call(graph: &Graph, name: &str, args: &Value, cx: Context) -> Result<Outp
              have: {}. Whoever manages the app adds one to its registration and grants its \
              consent; BreviTeams picks it up when its token renews (or at the next \
              `breviteams login`)",
-            needs(name).join(", ")
+            missing(name, &granted).unwrap_or_default().join(", ")
         )));
     }
     run(graph, name, args, cx).map_err(|e| match e {
@@ -1442,7 +1453,6 @@ mod tests {
                 "whoami",
                 "list_chats",
                 "read_messages",
-                "search_messages",
                 "download_attachment",
                 "send_message",
                 "react",
@@ -1454,6 +1464,20 @@ mod tests {
             "https://graph.microsoft.com/Chat.ReadWrite"
         ));
         assert!(!allowed("find_people", kuroko));
+        // Search wants both: the channel permission and a chat read.
+        assert!(allowed(
+            "search_messages",
+            "Chat.ReadWrite ChannelMessage.Read.All"
+        ));
+        assert!(!allowed(
+            "search_messages",
+            "User.Read ChannelMessage.Read.All"
+        ));
+        assert!(!allowed("search_messages", kuroko));
+        assert_eq!(
+            missing("search_messages", kuroko),
+            Some(&["ChannelMessage.Read.All"][..])
+        );
         for t in definitions(true, "") {
             assert!(t["inputSchema"]["type"] == "object", "{}", t["name"]);
         }

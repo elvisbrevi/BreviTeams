@@ -66,7 +66,18 @@
   th { color: var(--muted); font-weight: 600; }
   td code, .sub code { font-size: 13px; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; white-space: nowrap; }
   .scroll { overflow-x: auto; }
-  @media (max-width: 720px) { nav a:not(.gh) { display: none; } }
+  .vs td:nth-child(3) { color: var(--fg); }
+  .vs td:nth-child(2) { color: var(--muted); }
+  .vs th:nth-child(3) { color: var(--accent); }
+  .note { color: var(--muted); font-size: 15px; margin: 16px 0 0; }
+  @media (max-width: 720px) { nav a:not(.gh) { display: none; }
+    .vs tr:first-child { display: none; }
+    .vs tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .vs td { display: block; border: 0; padding: 3px 0; }
+    .vs td:first-child { font-weight: 700; }
+    .vs td:nth-child(2)::before { content: "Microsoft 365 connector: "; font-weight: 600; }
+    .vs td:nth-child(3)::before { content: "BreviTeams: "; font-weight: 600; color: var(--accent); }
+  }
   footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 </style>
 </head>
@@ -77,6 +88,7 @@
     <nav>
       <a href="#how">How it works</a>
       <a href="#why">Why</a>
+      <a href="#vs-m365">vs. Microsoft 365</a>
       <a href="#permissions">Permissions</a>
       <a class="gh" href="https://github.com/elvisbrevi/BreviTeams">GitHub</a>
     </nav>
@@ -130,7 +142,7 @@ claude mcp add --scope user --transport http breviteams \
     <h2>Why BreviTeams</h2>
     <p class="sub">The messages you'd write yourself, written for you, and only when you ask.</p>
     <div class="grid">
-      <div class="feat"><b>Reads only when you ask</b><p>No bot answering on its own. Your agent lists, reads and searches your chats on request.</p></div>
+      <div class="feat"><b>Reads only when you ask</b><p>No bot answering on its own. Your agent lists and reads your chats on request (and searches them, with the permission for it).</p></div>
       <div class="feat"><b>Messages that look good</b><p>Markdown turned into a styled card, raw HTML, or any Adaptive Card: tables, FactSets, buttons.</p></div>
       <div class="feat"><b>Files, images and mentions</b><p>Attachments shared with the chat, inline images, @mentions, quotes and reactions.</p></div>
       <div class="feat"><b>Your own Entra app</b><p>No shared app or third party in between. It asks only for the permissions your app already has.</p></div>
@@ -139,12 +151,29 @@ claude mcp add --scope user --transport http breviteams \
     </div>
   </section>
 
+  <section id="vs-m365">
+    <h2>Why not just the Microsoft 365 connector?</h2>
+    <p class="sub">Claude's Microsoft 365 connector is great for mail, calendar and files. For Teams messages, BreviTeams goes further:</p>
+    <div class="scroll"><table class="vs">
+      <tr><th></th><th>Microsoft 365 connector</th><th>BreviTeams</th></tr>
+      <tr><td>Which agents</td><td>Claude only</td><td>Any MCP client: Claude Code, claude.ai, ChatGPT, Codex, Gemini CLI, Cursor…</td></tr>
+      <tr><td>Whose Entra app</td><td>Anthropic's, with whatever your admin approved for it. Some organizations approve it read-only, so it can't send at all</td><td>Your own app registration, with the permissions it already has: no new approval</td></tr>
+      <tr><td>Message format</td><td>Plain text, or HTML cut down to basic tags: no images, no colors, no cards</td><td>Styled cards, any Adaptive Card (FactSet, tables, buttons), Teams HTML with colors, inline images</td></tr>
+      <tr><td>Attachments</td><td>None</td><td>Up to 10 files per message, shared with the chat like Teams does</td></tr>
+      <tr><td>Mentions</td><td>Added at the end of the message</td><td>Inline, where you write <code>@[Ana]</code> or <code>@[ana@contoso.com]</code></td></tr>
+      <tr><td>After sending</td><td>No edits, deletes or reactions</td><td>Edit, delete, undelete, react with any emoji, reply quoting messages</td></tr>
+      <tr><td>Your Microsoft token</td><td>Held by the connector's service</td><td>Encrypted on your own server</td></tr>
+    </table></div>
+    <p class="note">They work well together: keep the connector for Outlook, calendar and SharePoint, and let BreviTeams handle Teams.</p>
+  </section>
+
   <section id="permissions">
     <h2>Only what your app allows</h2>
-    <p class="sub">BreviTeams uses the permissions your app registration has, nothing more. They are delegated: it sees and does only what you can in Teams. Agents get the tools your app's permissions cover, so a small app works too: with just <code>User.Read</code>, <code>Chat.Read</code> and <code>ChatMessage.Send</code> you read, search, send cards, mention chat members and react in your chats. Every app needs <code>User.Read</code> to sign in.</p>
+    <p class="sub">BreviTeams uses the permissions your app registration has, nothing more. They are delegated: it sees and does only what you can in Teams. Agents get the tools your app's permissions cover, so a small app works too: with just <code>User.Read</code>, <code>Chat.Read</code> and <code>ChatMessage.Send</code> you read, send cards, mention chat members and react in your chats. Every app needs <code>User.Read</code> to sign in.</p>
     <div class="scroll"><table>
       <tr><th>Feature</th><th>Needs any of</th></tr>
-      <tr><td>List, read and search chats</td><td><code>Chat.Read</code> <code>Chat.ReadWrite</code></td></tr>
+      <tr><td>List and read chats</td><td><code>Chat.Read</code> <code>Chat.ReadWrite</code></td></tr>
+      <tr><td>Search all your messages</td><td><code>ChannelMessage.Read.All</code> (admin consent) <b>and</b> <code>Chat.Read</code> or <code>Chat.ReadWrite</code></td></tr>
       <tr><td>Send cards, images and reactions</td><td><code>ChatMessage.Send</code> <code>Chat.ReadWrite</code> <code>ChannelMessage.Send</code> (channels)</td></tr>
       <tr><td>Mention chat members</td><td>the above, plus <code>Chat.Read</code> or <code>Chat.ReadWrite</code></td></tr>
       <tr><td>Edit and delete your messages</td><td><code>Chat.ReadWrite</code></td></tr>

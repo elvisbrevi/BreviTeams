@@ -26,3 +26,6 @@ rustc-ice-*.txt
 /docs/trailer/*.mp4
 /docs/trailer/*.png
 /docs/trailer/*.gif
+
+# Wrangler local state (account id, email): never commit
+.wrangler/

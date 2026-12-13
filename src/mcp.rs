@@ -13,7 +13,7 @@ const INSTRUCTIONS: &str = "BreviTeams reads and sends Microsoft Teams messages 
 with Graph's delegated permissions: only what the user can see and do in Teams. You don't need \
 to install anything: everything is done with these tools. The tools offered depend on the permissions of \
 the user's Entra app: find chats with list_chats (people with find_people, teams and channels \
-with list_teams), read with read_messages or search_messages, and write with send_message \
+with list_teams), read with read_messages (and search_messages, when offered), and write with send_message \
 (Markdown, HTML or Adaptive Cards, mentions, images and files), edit_message, delete_message and \
 react, when they're offered. Only send what the user asked for: messages go out in their name.";
 
